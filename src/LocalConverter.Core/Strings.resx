@@ -13,10 +13,12 @@
   <data name="TypeColumn" xml:space="preserve"><value>Type</value></data>
   <data name="StatusColumn" xml:space="preserve"><value>Status</value></data>
   <data name="ProgressColumn" xml:space="preserve"><value>Progress</value></data>
+  <data name="TargetColumn" xml:space="preserve"><value>Output</value></data>
+  <data name="UseGeneralSetting" xml:space="preserve"><value>Use general setting</value></data>
   <data name="EmptyHint" xml:space="preserve"><value>No files yet. Add or drag them here.</value></data>
   <data name="Images" xml:space="preserve"><value>Images</value></data>
-  <data name="Media" xml:space="preserve"><value>Video</value></data>
-  <data name="MediaHint" xml:space="preserve"><value>MP3 uses the first audio track in an MP4.</value></data>
+  <data name="Media" xml:space="preserve"><value>Video and audio</value></data>
+  <data name="MediaHint" xml:space="preserve"><value>MP3 uses the first audio track.</value></data>
   <data name="ConvertTo" xml:space="preserve"><value>Convert to</value></data>
   <data name="TransparencyHint" xml:space="preserve"><value>Transparency becomes a white background in JPG.</value></data>
   <data name="SameFormatHint" xml:space="preserve"><value>Images already in the target format are skipped.</value></data>
@@ -44,8 +46,8 @@
   <data name="MultiFrameImage" xml:space="preserve"><value>Images with multiple frames or pages cannot be converted in this version.</value></data>
   <data name="EngineMissing" xml:space="preserve"><value>The local document engine was not found. Reinstall LocalConverter.</value></data>
   <data name="MediaEngineMissing" xml:space="preserve"><value>The local media engine was not found. Reinstall LocalConverter.</value></data>
-  <data name="MediaNoAudio" xml:space="preserve"><value>This MP4 has no audio track.</value></data>
-  <data name="MediaFailed" xml:space="preserve"><value>Could not extract audio from this MP4. Check whether it is damaged or uses an unsupported codec.</value></data>
+  <data name="MediaNoAudio" xml:space="preserve"><value>This file has no audio track.</value></data>
+  <data name="MediaFailed" xml:space="preserve"><value>Could not extract audio from this file. Check whether it is damaged or uses an unsupported codec.</value></data>
   <data name="EngineStartFailed" xml:space="preserve"><value>Could not start LibreOffice.</value></data>
   <data name="ConversionTimedOut" xml:space="preserve"><value>Conversion took more than two minutes or was cancelled.</value></data>
   <data name="DocumentFailed" xml:space="preserve"><value>LibreOffice could not convert the document. Check whether it is damaged or protected.</value></data>

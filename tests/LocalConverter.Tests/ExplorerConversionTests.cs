@@ -24,10 +24,22 @@ public sealed class ExplorerConversionTests : IDisposable
     [InlineData("sample.odp", "pdf")]
     [InlineData("sample.xlsx", "pdf")]
     [InlineData("sample.ods", "pdf")]
+    [InlineData("sample.avi", "mp3")]
+    [InlineData("sample.mov", "mp3")]
+    [InlineData("sample.m4v", "mp3")]
+    [InlineData("sample.mkv", "mp3")]
+    [InlineData("sample.webm", "mp3")]
+    [InlineData("sample.wmv", "mp3")]
+    [InlineData("sample.m4a", "mp3")]
+    [InlineData("sample.aac", "mp3")]
+    [InlineData("sample.wav", "mp3")]
+    [InlineData("sample.flac", "mp3")]
+    [InlineData("sample.ogg", "mp3")]
     public void CatalogExposesNewRoutes(string path, string target)
     {
         Assert.True(ConversionCatalog.CanConvert(path, target));
         Assert.Contains(Path.GetExtension(path), ConversionCatalog.SupportedExtensions);
+        Assert.Contains(target, ConversionCatalog.TargetsFor(path));
     }
 
     [Fact]

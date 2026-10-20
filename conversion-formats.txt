@@ -20,3 +20,14 @@
 .xlsx|document|pdf
 .ods|document|pdf
 .mp4|media|mp3
+.avi|media|mp3
+.mov|media|mp3
+.m4v|media|mp3
+.mkv|media|mp3
+.webm|media|mp3
+.wmv|media|mp3
+.m4a|media|mp3
+.aac|media|mp3
+.wav|media|mp3
+.flac|media|mp3
+.ogg|media|mp3

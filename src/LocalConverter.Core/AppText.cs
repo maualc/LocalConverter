@@ -16,6 +16,8 @@ public static class AppText
     public static string TypeColumn => Get(nameof(TypeColumn));
     public static string StatusColumn => Get(nameof(StatusColumn));
     public static string ProgressColumn => Get(nameof(ProgressColumn));
+    public static string TargetColumn => Get(nameof(TargetColumn));
+    public static string UseGeneralSetting => Get(nameof(UseGeneralSetting));
     public static string EmptyHint => Get(nameof(EmptyHint));
     public static string Images => Get(nameof(Images));
     public static string Media => Get(nameof(Media));

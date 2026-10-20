@@ -92,17 +92,20 @@ public partial class MainWindow : Window
         var documentTarget = ((string)DocumentFormat.SelectedItem).ToLowerInvariant();
         var mediaTarget = ((string)MediaFormat.SelectedItem).ToLowerInvariant();
         var files = Files.ToArray();
+        var targets = files.ToDictionary(item => item, item => item.SelectedTarget.Target ??
+            (ConversionService.Classify(item.Path) switch
+            {
+                InputKind.Document or InputKind.Pdf => documentTarget,
+                InputKind.Media => mediaTarget,
+                _ => target
+            }));
+        foreach (var item in files) item.IsTargetEditable = false;
         Progress.Maximum = files.Length;
         Progress.Value = 0;
         foreach (var item in files)
         {
             var kind = ConversionService.Classify(item.Path);
-            var selectedTarget = kind switch
-            {
-                InputKind.Document or InputKind.Pdf => documentTarget,
-                InputKind.Media => mediaTarget,
-                _ => target
-            };
+            var selectedTarget = targets[item];
             if (!ConversionCatalog.CanConvert(item.Path, selectedTarget))
             {
                 item.State = FileState.Skipped;
@@ -114,7 +117,6 @@ public partial class MainWindow : Window
                 continue;
             }
             item.ProgressPercent = 0;
-            item.IsProgressIndeterminate = true;
             item.State = FileState.Converting;
             item.Status = AppText.Converting;
             try
@@ -122,24 +124,22 @@ public partial class MainWindow : Window
                 var fileProgress = new Progress<double>(fraction =>
                 {
                     if (item.State != FileState.Converting) return;
-                    item.IsProgressIndeterminate = false;
-                    item.ProgressPercent = Math.Clamp(fraction * 100, 0, 99);
+                    item.ProgressPercent = Math.Max(item.ProgressPercent, Math.Clamp(fraction * 100, 0, 99));
                 });
                 var result = await ConversionService.ConvertAsync(item.Path, selectedTarget, progress: fileProgress);
-                item.IsProgressIndeterminate = false;
                 item.ProgressPercent = 100;
                 item.State = FileState.Done;
                 item.Status = string.Format(AppText.Done, System.IO.Path.GetFileName(result));
             }
             catch (Exception ex)
             {
-                item.IsProgressIndeterminate = false;
                 item.State = FileState.Error;
                 item.Status = string.Format(AppText.Error, ExplorerConversionService.FriendlyError(ex));
             }
             Progress.Value++;
         }
         _busy = false;
+        foreach (var item in files) item.IsTargetEditable = true;
         UpdateSummary();
         Summary.Text = AppText.Finished(files.Count(f => f.State == FileState.Done),
             files.Count(f => f.State == FileState.Skipped), files.Count(f => f.State == FileState.Error));
@@ -148,15 +148,38 @@ public partial class MainWindow : Window
 
 public enum FileState { Pending, Converting, Done, Skipped, Error }
 
-public sealed class FileEntry(string path) : INotifyPropertyChanged
+public sealed record FileTargetOption(string? Target, string Label);
+
+public sealed class FileEntry : INotifyPropertyChanged
 {
     private string _status = AppText.Pending;
     private FileState _state = FileState.Pending;
     private double _progressPercent;
-    private bool _isProgressIndeterminate;
-    public string Path { get; } = path;
+    private bool _isTargetEditable = true;
+    private FileTargetOption _selectedTarget;
+
+    public FileEntry(string path)
+    {
+        Path = path;
+        var targets = ConversionCatalog.TargetsFor(path);
+        TargetOptions = [new(null, AppText.UseGeneralSetting), .. targets.Select(target => new FileTargetOption(target, target.ToUpperInvariant()))];
+        _selectedTarget = TargetOptions[0];
+    }
+
+    public string Path { get; }
     public string Name => System.IO.Path.GetFileName(Path);
     public string TypeLabel => ConversionService.Classify(Path) is InputKind.Document or InputKind.Pdf or InputKind.Media ? System.IO.Path.GetExtension(Path)[1..].ToUpperInvariant() : AppText.Image;
+    public IReadOnlyList<FileTargetOption> TargetOptions { get; }
+    public FileTargetOption SelectedTarget
+    {
+        get => _selectedTarget;
+        set { _selectedTarget = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedTarget))); }
+    }
+    public bool IsTargetEditable
+    {
+        get => _isTargetEditable;
+        set { _isTargetEditable = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsTargetEditable))); }
+    }
     public FileState State
     {
         get => _state;
@@ -171,13 +194,14 @@ public sealed class FileEntry(string path) : INotifyPropertyChanged
     public double ProgressPercent
     {
         get => _progressPercent;
-        set { _progressPercent = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProgressPercent))); }
+        set
+        {
+            _progressPercent = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProgressPercent)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProgressLabel)));
+        }
     }
-    public bool IsProgressIndeterminate
-    {
-        get => _isProgressIndeterminate;
-        set { _isProgressIndeterminate = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsProgressIndeterminate))); }
-    }
+    public string ProgressLabel => $"{Math.Floor(ProgressPercent)}%";
     public string Status
     {
         get => _status;

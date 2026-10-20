@@ -39,17 +39,18 @@ public static class ConversionService
             Enum.TryParse<ImageOutput>(target, true, out var selected) && IsSameImageFormat(source, selected))
             throw new InvalidOperationException(AppText.AlreadySameFormat);
         if (!ConversionCatalog.CanConvert(source, target)) throw new NotSupportedException(AppText.UnsupportedFormat);
+        progress?.Report(0);
         return Classify(source) switch
         {
-            InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true)), cancellationToken),
-            InputKind.Document => await ConvertDocumentAsync(source, target.ToLowerInvariant(), cancellationToken),
-            InputKind.Pdf => await ConvertPdfAsync(source, target.ToLowerInvariant(), cancellationToken),
+            InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true), progress), cancellationToken),
+            InputKind.Document => await ConvertDocumentAsync(source, target.ToLowerInvariant(), cancellationToken, progress),
+            InputKind.Pdf => await ConvertPdfAsync(source, target.ToLowerInvariant(), cancellationToken, progress),
             InputKind.Media => await ConvertMediaAsync(source, cancellationToken, progress),
             _ => throw new NotSupportedException(AppText.UnsupportedFormat)
         };
     }
 
-    private static async Task<string> ConvertPdfAsync(string source, string target, CancellationToken cancellationToken)
+    private static async Task<string> ConvertPdfAsync(string source, string target, CancellationToken cancellationToken, IProgress<double>? progress)
     {
         var jobDir = Path.Combine(Path.GetTempPath(), "LocalConverter", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(jobDir);
@@ -60,18 +61,29 @@ public static class ConversionService
             await Task.Run(() =>
             {
                 using var pdf = PdfDocument.Open(source);
+                var pageCount = pdf.NumberOfPages;
                 foreach (var page in pdf.GetPages())
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var pageText = ContentOrderTextExtractor.GetText(page).Trim();
                     if (pageText.Length > 0) text.AppendLine(pageText).AppendLine();
+                    progress?.Report(0.05 + page.Number * 0.55 / pageCount);
                 }
             }, cancellationToken);
             if (text.Length == 0) throw new InvalidOperationException(AppText.PdfHasNoText);
             await File.WriteAllTextAsync(textPath, text.ToString().TrimEnd() + Environment.NewLine, new UTF8Encoding(false), cancellationToken);
-            if (target == "txt") return MoveToAvailableName(textPath, source, ".txt");
-            var converted = await ConvertDocumentAsync(textPath, target, cancellationToken);
-            return MoveToAvailableName(converted, source, "." + target);
+            if (target == "txt")
+            {
+                var output = MoveToAvailableName(textPath, source, ".txt");
+                progress?.Report(1);
+                return output;
+            }
+            var documentProgress = progress is null ? null : new InlineProgress(value => progress.Report(0.6 + value * 0.35));
+            var converted = await ConvertDocumentAsync(textPath, target, cancellationToken, documentProgress);
+            progress?.Report(0.98);
+            var finalOutput = MoveToAvailableName(converted, source, "." + target);
+            progress?.Report(1);
+            return finalOutput;
         }
         finally
         {
@@ -99,6 +111,7 @@ public static class ConversionService
         if (probeJson.RootElement.TryGetProperty("format", out var format)
             && format.TryGetProperty("duration", out var durationText))
             double.TryParse(durationText.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out duration);
+        progress?.Report(0.05);
 
         var temp = TemporarySibling(source, ".mp3");
         try
@@ -111,11 +124,14 @@ public static class ConversionService
                 {
                     if (duration > 0 && line.StartsWith("out_time_us=", StringComparison.Ordinal)
                         && long.TryParse(line.AsSpan("out_time_us=".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var microseconds))
-                        progress?.Report(Math.Clamp(microseconds / (duration * 1_000_000), 0, 0.99));
+                        progress?.Report(Math.Clamp(0.05 + microseconds / (duration * 1_000_000) * 0.9, 0.05, 0.95));
                 });
             if (result.ExitCode != 0 || !File.Exists(temp) || new FileInfo(temp).Length == 0)
                 throw new InvalidOperationException(AppText.MediaFailed);
-            return MoveToAvailableName(temp, source, ".mp3");
+            progress?.Report(0.98);
+            var output = MoveToAvailableName(temp, source, ".mp3");
+            progress?.Report(1);
+            return output;
         }
         finally { TryDelete(temp); }
     }
@@ -152,7 +168,7 @@ public static class ConversionService
         return string.Empty;
     }
 
-    private static string ConvertImage(string source, ImageOutput output)
+    private static string ConvertImage(string source, ImageOutput output, IProgress<double>? progress)
     {
         var extension = output switch
         {
@@ -170,6 +186,7 @@ public static class ConversionService
         {
             using var frames = new MagickImageCollection(source);
             if (frames.Count != 1) throw new NotSupportedException(AppText.MultiFrameImage);
+            progress?.Report(0.3);
             var frame = frames[0];
             frame.AutoOrient();
             if (output == ImageOutput.Jpg)
@@ -184,12 +201,15 @@ public static class ConversionService
                 if (output is ImageOutput.Webp or ImageOutput.Avif) frame.Quality = 90;
                 frame.Write(temp, format);
             }
-            return MoveToAvailableName(temp, source, extension);
+            progress?.Report(0.9);
+            var result = MoveToAvailableName(temp, source, extension);
+            progress?.Report(1);
+            return result;
         }
         finally { TryDelete(temp); }
     }
 
-    private static async Task<string> ConvertDocumentAsync(string source, string target, CancellationToken cancellationToken)
+    private static async Task<string> ConvertDocumentAsync(string source, string target, CancellationToken cancellationToken, IProgress<double>? progress)
     {
         var engineRoot = Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE");
         var exe = !string.IsNullOrWhiteSpace(engineRoot)
@@ -236,6 +256,7 @@ public static class ConversionService
             foreach (var arg in new[] { "--headless", "--nologo", "--nodefault", "--norestore", "--convert-to", export, "--outdir", outputDir, source })
                 info.ArgumentList.Add(arg);
             using var process = Process.Start(info) ?? throw new InvalidOperationException(AppText.EngineStartFailed);
+            progress?.Report(0.1);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromMinutes(2));
             try { await process.WaitForExitAsync(timeout.Token); }
@@ -248,7 +269,10 @@ public static class ConversionService
             var expected = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(source) + extension);
             if (process.ExitCode != 0 || !File.Exists(expected))
                 throw new InvalidOperationException(AppText.DocumentFailed);
-            return MoveToAvailableName(expected, source, extension);
+            progress?.Report(0.9);
+            var output = MoveToAvailableName(expected, source, extension);
+            progress?.Report(1);
+            return output;
         }
         finally
         {
@@ -277,5 +301,10 @@ public static class ConversionService
     private static void TryDelete(string path)
     {
         try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    private sealed class InlineProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
     }
 }

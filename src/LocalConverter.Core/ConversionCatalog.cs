@@ -19,6 +19,11 @@ public static class ConversionCatalog
         Routes.TryGetValue(Path.GetExtension(path).ToLowerInvariant(), out var route)
         && route.Targets.Contains(target.ToLowerInvariant(), StringComparer.Ordinal);
 
+    public static IReadOnlyList<string> TargetsFor(string path) =>
+        Routes.TryGetValue(Path.GetExtension(path).ToLowerInvariant(), out var route)
+            ? route.Targets
+            : [];
+
     private static IReadOnlyDictionary<string, Route> Load()
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("LocalConverter.Core.conversion-formats.txt")

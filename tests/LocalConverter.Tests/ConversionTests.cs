@@ -22,8 +22,9 @@ public sealed class ConversionTests : IDisposable
         var source = Path.Combine(_folder, "photo.webp");
         using (var image = new MagickImage(MagickColors.Transparent, 3, 3)) image.Write(source, MagickFormat.WebP);
         var original = File.ReadAllBytes(source);
+        var progress = new ProgressRecorder();
 
-        var result = await ConversionService.ConvertAsync(source, ImageOutput.Jpg);
+        var result = await ConversionService.ConvertAsync(source, "jpg", progress: progress);
 
         Assert.Equal(original, File.ReadAllBytes(source));
         Assert.EndsWith(".jpg", result);
@@ -31,6 +32,8 @@ public sealed class ConversionTests : IDisposable
         var pixel = output.GetPixels().GetPixel(1, 1).ToColor();
         Assert.NotNull(pixel);
         Assert.True(pixel.R > 240 && pixel.G > 240 && pixel.B > 240);
+        Assert.Contains(progress.Values, value => value > 0 && value < 1);
+        Assert.Contains(1, progress.Values);
     }
 
     [Fact]
@@ -157,11 +160,14 @@ public sealed class ConversionTests : IDisposable
             Write(zip, "word/document.xml", """<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>LocalConverter test</w:t></w:r></w:p></w:body></w:document>""");
         }
         var original = File.ReadAllBytes(source);
+        var progress = new ProgressRecorder();
 
-        var result = await ConversionService.ConvertAsync(source, "pdf");
+        var result = await ConversionService.ConvertAsync(source, "pdf", progress: progress);
 
         Assert.Equal(original, File.ReadAllBytes(source));
         Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(result), 0, 4));
+        Assert.Contains(progress.Values, value => value > 0 && value < 1);
+        Assert.Contains(1, progress.Values);
 
         foreach (var target in new[] { "txt", "odt", "rtf" })
         {
@@ -176,10 +182,13 @@ public sealed class ConversionTests : IDisposable
     {
         var source = CreatePdf(withText: true);
         var original = File.ReadAllBytes(source);
-        var txt = await ConversionService.ConvertAsync(source, "txt");
+        var progress = new ProgressRecorder();
+        var txt = await ConversionService.ConvertAsync(source, "txt", progress: progress);
         Assert.Contains("First page", File.ReadAllText(txt));
         Assert.Contains("Second page", File.ReadAllText(txt));
         Assert.Equal(original, File.ReadAllBytes(source));
+        Assert.Contains(progress.Values, value => value > 0 && value < 1);
+        Assert.Contains(1, progress.Values);
 
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE"))) return;
         var docx = await ConversionService.ConvertAsync(source, "docx");
@@ -234,6 +243,32 @@ public sealed class ConversionTests : IDisposable
         error = await Assert.ThrowsAsync<InvalidOperationException>(() => ConversionService.ConvertAsync(damaged, "mp3"));
         Assert.Equal(AppText.MediaFailed, error.Message);
         Assert.False(File.Exists(Path.ChangeExtension(damaged, ".mp3")));
+    }
+
+    [Theory]
+    [InlineData("avi", "pcm_s16le")]
+    [InlineData("mov", "aac")]
+    [InlineData("m4a", "aac")]
+    [InlineData("mkv", "aac")]
+    [InlineData("webm", "libopus")]
+    [InlineData("wav", "pcm_s16le")]
+    [InlineData("flac", "flac")]
+    public async Task AdditionalMediaContainersConvertToMp3(string extension, string codec)
+    {
+        var ffmpeg = Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG");
+        if (string.IsNullOrWhiteSpace(ffmpeg)) return;
+        var source = Path.Combine(_folder, "audio with spaces." + extension);
+        RunMediaTool(ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-c:a", codec, "-y", source);
+        var original = File.ReadAllBytes(source);
+        var progress = new ProgressRecorder();
+
+        var output = await ConversionService.ConvertAsync(source, "mp3", progress: progress);
+
+        Assert.Equal(original, File.ReadAllBytes(source));
+        Assert.True(new FileInfo(output).Length > 0);
+        Assert.Contains(progress.Values, value => value > 0 && value < 1);
+        Assert.Contains(1, progress.Values);
     }
 
     [Fact]

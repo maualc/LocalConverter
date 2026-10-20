@@ -14,6 +14,7 @@ $document = Join-Path $env:TEMP "LocalConverter-$id-document.docx"
 $rtf = Join-Path $env:TEMP "LocalConverter-$id-document.rtf"
 $pdf = Join-Path $env:TEMP "LocalConverter-$id-document.pdf"
 $mp4 = Join-Path $env:TEMP "LocalConverter-$id-video.mp4"
+$mediaSamples = @('.avi', '.mov', '.m4a', '.mkv', '.webm') | ForEach-Object { Join-Path $env:TEMP "LocalConverter-$id-media$_" }
 $bmp = Join-Path $env:TEMP "LocalConverter-$id-image.bmp"
 $image = Join-Path $env:TEMP "LocalConverter-$id-image.png"
 $converted = [System.IO.Path]::ChangeExtension($image, '.jpg')
@@ -22,6 +23,7 @@ $converted = [System.IO.Path]::ChangeExtension($image, '.jpg')
 [System.IO.File]::WriteAllBytes($rtf, [byte[]]@(1,2,3))
 [System.IO.File]::WriteAllBytes($pdf, [byte[]]@(1,2,3))
 [System.IO.File]::WriteAllBytes($mp4, [byte[]]@(1,2,3))
+foreach ($mediaSample in $mediaSamples) { [System.IO.File]::WriteAllBytes($mediaSample, [byte[]]@(1,2,3)) }
 [System.IO.File]::WriteAllBytes($bmp, [byte[]]@(1,2,3))
 Add-Type -AssemblyName System.Drawing
 $bitmap = [System.Drawing.Bitmap]::new(4,4)
@@ -41,6 +43,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "COM PDF submenu test failed: $LASTEXITCODE" }
     & $exe $dll $mp4 'MP3'
     if ($LASTEXITCODE -ne 0) { throw "COM MP4 submenu test failed: $LASTEXITCODE" }
+    foreach ($mediaSample in $mediaSamples) {
+        & $exe $dll $mediaSample 'MP3'
+        if ($LASTEXITCODE -ne 0) { throw "COM media submenu test failed for $mediaSample`: $LASTEXITCODE" }
+    }
     & $exe $dll $bmp 'JPG,PNG,WEBP,TIFF,AVIF'
     if ($LASTEXITCODE -ne 0) { throw "COM BMP submenu test failed: $LASTEXITCODE" }
     & $exe $dll $image 'JPG,WEBP,BMP,TIFF,AVIF' 'JPG'
@@ -55,6 +61,7 @@ finally {
     Remove-Item $rtf -ErrorAction SilentlyContinue
     Remove-Item $pdf -ErrorAction SilentlyContinue
     Remove-Item $mp4 -ErrorAction SilentlyContinue
+    foreach ($mediaSample in $mediaSamples) { Remove-Item $mediaSample -ErrorAction SilentlyContinue }
     Remove-Item $bmp -ErrorAction SilentlyContinue
     Remove-Item $image -ErrorAction SilentlyContinue
     Remove-Item $converted -ErrorAction SilentlyContinue
