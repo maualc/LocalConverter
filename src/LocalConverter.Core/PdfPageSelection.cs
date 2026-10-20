@@ -25,4 +25,19 @@ public static class PdfPageSelection
     }
 
     public static string ToQpdfRange(IEnumerable<int> pages) => string.Join(',', pages);
+
+    public static string Format(IEnumerable<int> pages)
+    {
+        var sorted = pages.Distinct().Order().ToArray();
+        var ranges = new List<string>();
+        for (var index = 0; index < sorted.Length;)
+        {
+            var first = sorted[index];
+            var last = first;
+            while (index + 1 < sorted.Length && sorted[index + 1] == last + 1) last = sorted[++index];
+            ranges.Add(first == last ? first.ToString() : $"{first}-{last}");
+            index++;
+        }
+        return string.Join(',', ranges);
+    }
 }
