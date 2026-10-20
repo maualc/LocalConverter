@@ -6,15 +6,31 @@
         AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop">
     <Window.Resources>
         <Style TargetType="Button">
-            <Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Padding" Value="12,8"/><Setter Property="Margin" Value="0,0,8,0"/>
             <Setter Property="Cursor" Value="Hand"/><Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#B8C9CD"/><Setter Property="Foreground" Value="#172B39"/>
+            <Setter Property="BorderBrush" Value="#BBC9CF"/><Setter Property="Foreground" Value="#172B39"/>
         </Style>
-        <Style TargetType="TextBox"><Setter Property="Padding" Value="10,7"/><Setter Property="BorderBrush" Value="#B8C9CD"/></Style>
+        <Style TargetType="TextBox"><Setter Property="Padding" Value="10,7"/><Setter Property="BorderBrush" Value="#BBC9CF"/></Style>
+        <Style x:Key="PageTileStyle" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand"/><Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#D6E0E4"/><Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="Template">
+                <Setter.Value><ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="TileBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="8">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TileBorder" Property="BorderBrush" Value="#56A89F"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="TileBorder" Property="BorderBrush" Value="#067D72"/><Setter TargetName="TileBorder" Property="Background" Value="#E7F6F2"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="TileBorder" Property="BorderBrush" Value="#074F9D"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+                </Setter.Value></Setter>
+        </Style>
     </Window.Resources>
-    <Grid Margin="26,22">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <DockPanel Margin="0,0,0,20">
+    <Grid Margin="26,20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,22">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="HomeButton" Click="Home_Click"/>
                 <Button x:Name="ConvertButton" Click="Convert_Click"/>
@@ -22,70 +38,133 @@
             <Image Source="Assets/Logo64.png" Width="40" Height="40" HorizontalAlignment="Left"/>
             <TextBlock x:Name="TitleText" FontSize="26" FontWeight="Bold" Foreground="#172B39" VerticalAlignment="Center" Margin="12,0,0,0"/>
         </DockPanel>
-        <StackPanel Grid.Row="1" Margin="0,0,0,18">
-            <TextBlock x:Name="ChooseToolText" FontWeight="SemiBold" FontSize="16" Foreground="#172B39" Margin="0,0,0,9"/>
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" MaxHeight="190">
-                <WrapPanel x:Name="ToolsPanel"/>
-            </ScrollViewer>
-        </StackPanel>
-        <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="310"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="White" BorderBrush="#D9E1E4" BorderThickness="1" Padding="14">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Top">
-                        <TextBlock x:Name="InputTitle" FontWeight="Bold" FontSize="16" Foreground="#172B39" Margin="0,0,0,10"/>
-                        <Button x:Name="AddButton" Click="Add_Click" Background="#067D72" Foreground="White" Margin="0,0,0,10"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <Button x:Name="FileUpButton" Click="FileUp_Click"/>
-                            <Button x:Name="FileDownButton" Click="FileDown_Click"/>
-                            <Button x:Name="RemoveButton" Click="Remove_Click"/>
-                        </StackPanel>
-                    </StackPanel>
-                    <ListBox x:Name="InputsList" SelectionChanged="InputsList_SelectionChanged" DisplayMemberPath="Name" BorderThickness="0"/>
-                </DockPanel>
-            </Border>
-            <Border Grid.Column="2" Background="White" BorderBrush="#D9E1E4" BorderThickness="1" Padding="14">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Top">
-                        <TextBlock x:Name="PagesTitle" FontWeight="Bold" FontSize="16" Foreground="#172B39" Margin="0,0,0,10"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
-                            <Button x:Name="PageUpButton" Click="PageUp_Click"/>
-                            <Button x:Name="PageDownButton" Click="PageDown_Click"/>
-                            <Button x:Name="MoreButton" Click="More_Click"/>
-                        </StackPanel>
-                    </StackPanel>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <WrapPanel x:Name="PagesPanel"/>
-                    </ScrollViewer>
-                </DockPanel>
-            </Border>
-            <Border Grid.Column="4" Background="White" BorderBrush="#D9E1E4" BorderThickness="1" Padding="17">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                        <TextBlock x:Name="OperationTitle" FontWeight="Bold" FontSize="20" Foreground="#172B39" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="PagesLabel" Margin="0,20,0,6" Foreground="#546875"/>
-                        <TextBox x:Name="PagesBox" TextChanged="PagesBox_TextChanged"/>
-                        <TextBlock x:Name="RangesLabel" Margin="0,13,0,6" Foreground="#546875"/>
-                        <TextBox x:Name="RangesBox"/>
-                        <TextBlock x:Name="OptionsLabel" Margin="0,13,0,6" Foreground="#546875"/>
-                        <ComboBox x:Name="RotationBox" Height="34"><ComboBoxItem Content="90°"/><ComboBoxItem Content="180°"/><ComboBoxItem Content="270°"/></ComboBox>
-                        <TextBox x:Name="CropBox" Text="18"/>
-                        <TextBlock x:Name="TextLabel" Margin="0,13,0,6" Foreground="#546875"/>
-                        <TextBox x:Name="WatermarkBox"/>
-                        <TextBlock x:Name="PasswordLabel" Margin="0,13,0,6" Foreground="#546875"/>
-                        <PasswordBox x:Name="PasswordBox" Padding="10,7"/>
-                        <TextBlock x:Name="NewPasswordLabel" Margin="0,13,0,6" Foreground="#546875"/>
-                        <PasswordBox x:Name="NewPasswordBox" Padding="10,7"/>
-                        <TextBlock x:Name="HintText" Foreground="#546875" TextWrapping="Wrap" Margin="0,18,0,0"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
-                            <Button x:Name="RunButton" Click="Run_Click" Background="#067D72" Foreground="White"/>
-                            <Button x:Name="CancelButton" Click="Cancel_Click"/>
-                        </StackPanel>
-                        <ProgressBar x:Name="BusyBar" Height="5" Margin="0,17,0,0" IsIndeterminate="True" Visibility="Collapsed"/>
-                        <TextBlock x:Name="StatusText" Foreground="#546875" TextWrapping="Wrap" Margin="0,12,0,0"/>
-                    </StackPanel>
+        <Grid Grid.Row="1">
+            <Grid x:Name="CatalogHost">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,20">
+                    <TextBlock x:Name="ChooseToolText" FontSize="27" FontWeight="Bold" Foreground="#172B39"/>
+                    <TextBlock x:Name="CatalogSubtitle" FontSize="15" Foreground="#546875" Margin="0,7,0,0"/>
+                    <WrapPanel x:Name="CategoryPanel" Margin="0,18,0,0"/>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <WrapPanel x:Name="ToolsPanel"/>
                 </ScrollViewer>
-            </Border>
+            </Grid>
+            <Grid x:Name="WorkspaceHost" Visibility="Collapsed">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <DockPanel Margin="0,0,0,17">
+                    <Button x:Name="BackToToolsButton" DockPanel.Dock="Left" Click="BackToTools_Click" Margin="0,0,18,0" VerticalAlignment="Top"/>
+                    <StackPanel>
+                        <TextBlock x:Name="OperationTitle" FontSize="27" FontWeight="Bold" Foreground="#172B39"/>
+                        <TextBlock x:Name="OperationDescription" FontSize="14" Foreground="#546875" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </DockPanel>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="322"/></Grid.ColumnDefinitions>
+                    <Border Background="White" BorderBrush="#D9E1E4" BorderThickness="1" CornerRadius="12" Padding="18">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                            <DockPanel Margin="0,0,0,8">
+                                <Button x:Name="AddButton" DockPanel.Dock="Right" Click="Add_Click" Background="#067D72" Foreground="White" Margin="10,0,0,0"/>
+                                <TextBlock x:Name="InputTitle" FontWeight="SemiBold" FontSize="16" Foreground="#172B39" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <StackPanel Grid.Row="1" Margin="0,0,0,14">
+                                <Border x:Name="EmptyDropZone" BorderBrush="#7DBBB4" BorderThickness="1" CornerRadius="10" Background="#F3FAF8" Padding="28,22" Margin="0,4,0,0" MinHeight="420" Cursor="Hand" MouseLeftButtonUp="EmptyDropZone_Click">
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock x:Name="DropTitle" FontSize="18" FontWeight="SemiBold" Foreground="#172B39" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="DropSubtitle" FontSize="13" Foreground="#546875" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Grid x:Name="InputListHost" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <ListBox x:Name="InputsList" SelectionChanged="InputsList_SelectionChanged" DisplayMemberPath="Name" BorderBrush="#D9E1E4" MaxHeight="105"/>
+                                    <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                        <Button x:Name="FileUpButton" Click="FileUp_Click"/>
+                                        <Button x:Name="FileDownButton" Click="FileDown_Click"/>
+                                        <Button x:Name="RemoveButton" Click="Remove_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                            <Grid x:Name="PageAreaHost" Grid.Row="2">
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                                <DockPanel Margin="0,0,0,10">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button x:Name="PageUpButton" Click="PageUp_Click"/>
+                                        <Button x:Name="PageDownButton" Click="PageDown_Click"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="PagesTitle" FontWeight="SemiBold" FontSize="16" Foreground="#172B39" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <DockPanel x:Name="SelectionToolbar" Grid.Row="1" Margin="0,0,0,12" Visibility="Collapsed">
+                                    <TextBlock x:Name="SelectionSummary" DockPanel.Dock="Right" Foreground="#546875" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="SelectAllButton" Click="SelectAll_Click"/>
+                                        <Button x:Name="SelectNoneButton" Click="SelectNone_Click"/>
+                                        <Button x:Name="SelectOddButton" Click="SelectOdd_Click"/>
+                                        <Button x:Name="SelectEvenButton" Click="SelectEven_Click"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <WrapPanel x:Name="PagesPanel"/>
+                                        <Button x:Name="MoreButton" Click="More_Click" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="2" Background="White" BorderBrush="#D9E1E4" BorderThickness="1" CornerRadius="12" Padding="18">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock x:Name="SettingsTitle" FontWeight="SemiBold" FontSize="17" Foreground="#172B39" Margin="0,0,0,12"/>
+                                    <StackPanel x:Name="SplitModePanel" Visibility="Collapsed" Margin="0,0,0,14">
+                                        <TextBlock x:Name="SplitModeLabel" Foreground="#546875" Margin="0,0,0,7"/>
+                                        <RadioButton x:Name="SplitEveryPageRadio" GroupName="SplitMode" IsChecked="True" Checked="ModeChanged" Margin="0,0,0,8"/>
+                                        <RadioButton x:Name="SplitRangesRadio" GroupName="SplitMode" Checked="ModeChanged"/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="CompressionModePanel" Visibility="Collapsed" Margin="0,0,0,14">
+                                        <RadioButton x:Name="CompressLosslessRadio" GroupName="CompressionMode" IsChecked="True" Checked="ModeChanged" Margin="0,0,0,8"/>
+                                        <RadioButton x:Name="CompressImagesRadio" GroupName="CompressionMode" Checked="ModeChanged"/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="ImageFormatPanel" Visibility="Collapsed" Margin="0,0,0,14">
+                                        <TextBlock x:Name="ImageFormatLabel" Foreground="#546875" Margin="0,0,0,6"/>
+                                        <ComboBox x:Name="ImageFormatBox" Height="34" SelectionChanged="ModeChanged"><ComboBoxItem Content="JPG"/><ComboBoxItem Content="PNG"/></ComboBox>
+                                    </StackPanel>
+                                    <TextBlock x:Name="PagesLabel" Foreground="#546875" Margin="0,0,0,6"/>
+                                    <TextBox x:Name="PagesBox" TextChanged="PagesBox_TextChanged"/>
+                                    <TextBlock x:Name="SelectionHelp" Foreground="#546875" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"/>
+                                    <TextBlock x:Name="SelectionError" Foreground="#A33535" TextWrapping="Wrap" FontSize="12" Margin="0,5,0,0" Visibility="Collapsed"/>
+                                    <StackPanel x:Name="RangesHost" Visibility="Collapsed" Margin="0,2,0,0">
+                                        <TextBlock x:Name="RangesLabel" Foreground="#546875" Margin="0,0,0,8"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4"><TextBlock x:Name="RangeFromLabel" Width="85" Foreground="#546875"/><TextBlock x:Name="RangeToLabel" Foreground="#546875"/></StackPanel>
+                                        <StackPanel x:Name="RangesPanel"/>
+                                        <Button x:Name="AddRangeButton" Click="AddRange_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                        <TextBlock x:Name="RangeHelp" Foreground="#546875" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0"/>
+                                        <TextBlock x:Name="RangeError" Foreground="#A33535" TextWrapping="Wrap" FontSize="12" Margin="0,5,0,0" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="OptionsLabel" Margin="0,13,0,6" Foreground="#546875"/>
+                                    <ComboBox x:Name="RotationBox" Height="34"><ComboBoxItem Content="90°"/><ComboBoxItem Content="180°"/><ComboBoxItem Content="270°"/></ComboBox>
+                                    <TextBox x:Name="CropBox" Text="18"/>
+                                    <TextBlock x:Name="TextLabel" Margin="0,13,0,6" Foreground="#546875"/>
+                                    <TextBox x:Name="WatermarkBox"/>
+                                    <TextBlock x:Name="PasswordLabel" Margin="0,13,0,6" Foreground="#546875"/>
+                                    <PasswordBox x:Name="PasswordBox" Padding="10,7"/>
+                                    <TextBlock x:Name="NewPasswordLabel" Margin="0,13,0,6" Foreground="#546875"/>
+                                    <PasswordBox x:Name="NewPasswordBox" Padding="10,7"/>
+                                    <TextBlock x:Name="HintText" Foreground="#546875" TextWrapping="Wrap" Margin="0,16,0,0"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                            <StackPanel Grid.Row="1" Margin="0,16,0,0">
+                                <Button x:Name="RunButton" Click="Run_Click" Background="#067D72" Foreground="White" Margin="0" Padding="13,11"/>
+                                <Button x:Name="CancelButton" Click="Cancel_Click" Margin="0,9,0,0"/>
+                                <ProgressBar x:Name="BusyBar" Height="5" Margin="0,13,0,0" IsIndeterminate="True" Visibility="Collapsed"/>
+                                <TextBlock x:Name="StatusText" Foreground="#546875" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

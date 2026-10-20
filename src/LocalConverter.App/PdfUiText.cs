@@ -33,10 +33,67 @@ public static class PdfUiText
     public static string SignedWarning => T("Este PDF puede contener firmas digitales. Modificarlo puede invalidarlas. ¿Continuar?", "This PDF may contain digital signatures. Editing it may invalidate them. Continue?");
     public static string LossyWarning => T("La reducción de imágenes puede disminuir su calidad. No se garantiza que el archivo quede más pequeño.", "Image reduction may lower quality. A smaller file is not guaranteed.");
 
+    public static IReadOnlyList<PdfAction> CatalogActions =>
+    [
+        PdfAction.Merge, PdfAction.SplitPages, PdfAction.Extract, PdfAction.Delete, PdfAction.Reorder,
+        PdfAction.Rotate, PdfAction.Crop, PdfAction.Number, PdfAction.Watermark,
+        PdfAction.CompressLossless, PdfAction.PdfToJpg, PdfAction.ImagesToPdf,
+        PdfAction.Protect, PdfAction.Unlock
+    ];
+
+    public static string Category(string key) => key switch
+    {
+        "organize" => T("Organizar", "Organize"),
+        "edit" => T("Editar", "Edit"),
+        "optimize" => T("Optimizar", "Optimize"),
+        "convert" => T("Convertir", "Convert"),
+        "security" => T("Seguridad", "Security"),
+        _ => T("Todas", "All")
+    };
+
+    public static string CategoryOf(PdfAction action) => action switch
+    {
+        PdfAction.Merge or PdfAction.SplitPages or PdfAction.Extract or PdfAction.Delete or PdfAction.Reorder => "organize",
+        PdfAction.Rotate or PdfAction.Crop or PdfAction.Number or PdfAction.Watermark => "edit",
+        PdfAction.CompressLossless => "optimize",
+        PdfAction.PdfToJpg or PdfAction.ImagesToPdf => "convert",
+        _ => "security"
+    };
+
+    public static string Description(PdfAction action) => action switch
+    {
+        PdfAction.Merge => T("Combina varios PDF en el orden que elijas.", "Combine PDFs in the order you choose."),
+        PdfAction.SplitPages => T("Crea un PDF por página o por intervalo.", "Create one PDF per page or range."),
+        PdfAction.Extract => T("Guarda las páginas elegidas en un PDF.", "Save chosen pages in one PDF."),
+        PdfAction.Delete => T("Quita las páginas que marques.", "Remove the pages you mark."),
+        PdfAction.Reorder => T("Arrastra las páginas para cambiar su orden.", "Drag pages into the order you want."),
+        PdfAction.Rotate => T("Gira todas las páginas o solo algunas.", "Rotate all pages or just a few."),
+        PdfAction.Crop => T("Recorta los márgenes de las páginas.", "Crop page margins."),
+        PdfAction.Number => T("Añade números a las páginas.", "Add numbers to pages."),
+        PdfAction.Watermark => T("Añade una marca de agua de texto.", "Add a text watermark."),
+        PdfAction.CompressLossless => T("Elige entre compresión sin pérdida y reducción de imágenes.", "Choose lossless compression or image reduction."),
+        PdfAction.PdfToJpg => T("Exporta las páginas como JPG o PNG.", "Export pages as JPG or PNG."),
+        PdfAction.ImagesToPdf => T("Une imágenes JPG o PNG en un PDF.", "Combine JPG or PNG images into a PDF."),
+        PdfAction.Protect => T("Añade una contraseña al PDF.", "Add a password to the PDF."),
+        PdfAction.Unlock => T("Elimina la contraseña de un PDF propio.", "Remove a password from your PDF."),
+        _ => ""
+    };
+
+    public static string RunLabel(PdfAction action) => action switch
+    {
+        PdfAction.Merge => T("Unir PDF", "Merge PDF"),
+        PdfAction.SplitPages or PdfAction.SplitRanges => T("Separar PDF", "Split PDF"),
+        PdfAction.Extract => T("Extraer páginas", "Extract pages"),
+        PdfAction.Delete => T("Eliminar páginas", "Remove pages"),
+        PdfAction.Reorder => T("Guardar nuevo orden", "Save page order"),
+        PdfAction.PdfToJpg or PdfAction.PdfToPng => T("Exportar imágenes", "Export images"),
+        _ => Label(action)
+    };
+
     public static string Label(PdfAction action) => action switch
     {
         PdfAction.Merge => T("Unir PDF", "Merge PDF"),
-        PdfAction.SplitPages => T("Separar por página", "Split by page"),
+        PdfAction.SplitPages => T("Separar PDF", "Split PDF"),
         PdfAction.SplitRanges => T("Separar por rangos", "Split by ranges"),
         PdfAction.Extract => T("Extraer páginas", "Extract pages"),
         PdfAction.Delete => T("Eliminar páginas", "Delete pages"),
@@ -47,9 +104,9 @@ public static class PdfUiText
         PdfAction.Watermark => T("Marca de agua", "Watermark"),
         PdfAction.Protect => T("Proteger PDF", "Protect PDF"),
         PdfAction.Unlock => T("Desproteger PDF", "Unlock PDF"),
-        PdfAction.CompressLossless => T("Comprimir sin pérdida", "Compress losslessly"),
+        PdfAction.CompressLossless => T("Comprimir PDF", "Compress PDF"),
         PdfAction.CompressImages => T("Reducir imágenes", "Reduce images"),
-        PdfAction.PdfToJpg => T("PDF a JPG", "PDF to JPG"),
+        PdfAction.PdfToJpg => T("PDF a imagen", "PDF to image"),
         PdfAction.PdfToPng => T("PDF a PNG", "PDF to PNG"),
         PdfAction.ImagesToPdf => T("Imágenes a PDF", "Images to PDF"),
         _ => action.ToString()
