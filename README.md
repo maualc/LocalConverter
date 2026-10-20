@@ -1,6 +1,6 @@
-# LocalConverter 0.7.0
+# LocalConverter 0.7.1
 
-Branding and a focused, local PDF tools workspace.
+A source milestone connecting the older functionality to the new version series; no new feature.
 
 This is a reconstructed source milestone in the new version history. The original development history and installers remain in a separate private repository. No installer is attached to this milestone.
 
