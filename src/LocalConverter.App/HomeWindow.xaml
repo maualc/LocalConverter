@@ -1,0 +1,35 @@
+<Window x:Class="LocalConverter.App.HomeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LocalConverter" Icon="Assets/App.ico" Width="850" Height="530" MinWidth="700" MinHeight="450"
+        WindowStartupLocation="CenterScreen" Background="#F2F5F6" FontFamily="Segoe UI">
+    <Grid Margin="42">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <StackPanel>
+            <Image Source="Assets/Logo64.png" Width="58" Height="58" HorizontalAlignment="Left"/>
+            <TextBlock Text="LocalConverter" FontSize="32" FontWeight="Bold" Foreground="#172B39" Margin="0,12,0,0"/>
+            <TextBlock x:Name="Subtitle" FontSize="16" Foreground="#546875" Margin="0,6,0,0"/>
+        </StackPanel>
+        <Grid Grid.Row="1" Margin="0,32,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Button x:Name="ConvertCard" Click="Convert_Click" Background="White" BorderBrush="#CAD7DA" Padding="25" Cursor="Hand" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <StackPanel VerticalAlignment="Center">
+                    <Border Background="#DCECE9" Padding="10,6" HorizontalAlignment="Left">
+                        <TextBlock Text="JPG  →  PNG" FontSize="14" FontWeight="Bold" Foreground="#067D72"/>
+                    </Border>
+                    <TextBlock x:Name="ConvertTitle" FontSize="23" FontWeight="Bold" Foreground="#172B39" Margin="0,14,0,0"/>
+                    <TextBlock x:Name="ConvertDescription" FontSize="15" Foreground="#546875" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="2" x:Name="PdfCard" Click="Pdf_Click" Background="White" BorderBrush="#CAD7DA" Padding="25" Cursor="Hand" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <StackPanel VerticalAlignment="Center">
+                    <Border Background="#DCECE9" Padding="10,6" HorizontalAlignment="Left">
+                        <TextBlock Text="PDF" FontSize="14" FontWeight="Bold" Foreground="#067D72"/>
+                    </Border>
+                    <TextBlock x:Name="PdfTitle" FontSize="23" FontWeight="Bold" Foreground="#172B39" Margin="0,14,0,0"/>
+                    <TextBlock x:Name="PdfDescription" FontSize="15" Foreground="#546875" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Button>
+        </Grid>
+    </Grid>
+</Window>

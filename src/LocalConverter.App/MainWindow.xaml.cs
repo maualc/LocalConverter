@@ -18,6 +18,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = this;
+        HomeNavigation.Content = PdfUiText.Home;
+        PdfNavigation.Content = PdfUiText.PdfTools;
         ImageFormat.ItemsSource = ConversionCatalog.ImageTargets.Select(target => target.ToUpperInvariant()).ToArray();
         ImageFormat.SelectedIndex = 0;
         DocumentFormat.ItemsSource = ConversionCatalog.DocumentTargets.Select(target => target.ToUpperInvariant()).ToArray();
@@ -59,6 +61,7 @@ public partial class MainWindow : Window
         RemoveButton.IsEnabled = !_busy && Files.Count > 0;
         ClearButton.IsEnabled = !_busy && Files.Count > 0;
         AddButton.IsEnabled = !_busy;
+        HomeNavigation.IsEnabled = PdfNavigation.IsEnabled = !_busy;
     }
 
     private void Add_Click(object sender, RoutedEventArgs e)
@@ -87,6 +90,24 @@ public partial class MainWindow : Window
     private void Window_Drop(object sender, DragEventArgs e)
     {
         if (!_busy && e.Data.GetData(DataFormats.FileDrop) is string[] paths) AddPaths(paths);
+    }
+
+    private void HomeNavigation_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var next = new HomeWindow();
+        Application.Current.MainWindow = next;
+        next.Show();
+        Close();
+    }
+
+    private void PdfNavigation_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var next = new PdfToolsWindow();
+        Application.Current.MainWindow = next;
+        next.Show();
+        Close();
     }
 
     private async void Convert_Click(object sender, RoutedEventArgs e) => await ConvertFilesAsync();

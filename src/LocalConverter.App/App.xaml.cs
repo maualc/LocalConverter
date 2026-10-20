@@ -15,7 +15,7 @@ public partial class App : Application
             return;
         }
 
-        MainWindow = new MainWindow();
+        MainWindow = e.Args.Length == 0 ? new HomeWindow() : new MainWindow();
         MainWindow.Show();
     }
 

@@ -73,13 +73,17 @@
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,23">
-            <Image Source="Assets/Logo64.png" Width="48" Height="48" Margin="0,0,14,0"/>
+        <DockPanel Grid.Row="0" Margin="0,0,0,23">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="HomeNavigation" Click="HomeNavigation_Click"/>
+                <Button x:Name="PdfNavigation" Click="PdfNavigation_Click"/>
+            </StackPanel>
+            <Image Source="Assets/Logo64.png" Width="48" Height="48" Margin="0,0,14,0" HorizontalAlignment="Left"/>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="LocalConverter" FontSize="29" FontWeight="Bold"/>
                 <TextBlock Text="{x:Static text:AppText.Subtitle}" Foreground="{StaticResource Muted}" FontSize="14" Margin="0,4,0,0"/>
             </StackPanel>
-        </StackPanel>
+        </DockPanel>
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,14">
             <Button x:Name="AddButton" Content="{x:Static text:AppText.AddFiles}" Click="Add_Click" Tag="Primary"/>
             <Button x:Name="RemoveButton" Content="{x:Static text:AppText.RemoveSelected}" Click="Remove_Click"/>
