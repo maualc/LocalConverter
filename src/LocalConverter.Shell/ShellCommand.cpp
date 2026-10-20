@@ -8,6 +8,7 @@
 #include <vector>
 #include <filesystem>
 #include <algorithm>
+#include <utility>
 
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "shlwapi.lib")
@@ -18,8 +19,50 @@ static const CLSID commandClsid = { 0x3d77a34f, 0x54a8, 0x4bb7, { 0xa6, 0x2f, 0x
 static const wchar_t* clsidText = L"{3D77A34F-54A8-4BB7-A62F-5B7DE7014730}";
 
 static bool spanishUi() { return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH; }
-static const wchar_t* commandTitle() { return spanishUi() ? L"Convertir a…" : L"Convert to…"; }
+static const wchar_t* commandTitle() { return spanishUi() ? L"Convertir a" : L"Convert to"; }
 static const wchar_t* commandTip() { return spanishUi() ? L"Convertir archivos con LocalConverter" : L"Convert files with LocalConverter"; }
+
+enum class Target { Jpg, Png, Webp, Pdf };
+
+static const wchar_t* targetTitle(Target target)
+{
+    switch (target)
+    {
+    case Target::Jpg: return L"JPG";
+    case Target::Png: return L"PNG";
+    case Target::Webp: return L"WEBP";
+    default: return L"PDF";
+    }
+}
+
+static const wchar_t* targetArgument(Target target)
+{
+    switch (target)
+    {
+    case Target::Jpg: return L"jpg";
+    case Target::Png: return L"png";
+    case Target::Webp: return L"webp";
+    default: return L"pdf";
+    }
+}
+
+static bool eligible(const std::wstring& path, Target target)
+{
+    auto ext = std::filesystem::path(path).extension().wstring();
+    std::transform(ext.begin(), ext.end(), ext.begin(), towlower);
+    if (target == Target::Pdf) return ext == L".docx";
+    if (ext != L".jpg" && ext != L".jpeg" && ext != L".png" && ext != L".webp") return false;
+    if (target == Target::Jpg) return ext != L".jpg" && ext != L".jpeg";
+    if (target == Target::Png) return ext != L".png";
+    return ext != L".webp";
+}
+
+static std::vector<std::wstring> forTarget(const std::vector<std::wstring>& paths, Target target)
+{
+    std::vector<std::wstring> filtered;
+    for (const auto& path : paths) if (eligible(path, target)) filtered.push_back(path);
+    return filtered;
+}
 
 static std::wstring modulePath()
 {
@@ -82,7 +125,7 @@ static std::string jsonString(const std::wstring& value)
     return result;
 }
 
-static HRESULT launch(const std::vector<std::wstring>& paths)
+static HRESULT launch(const std::vector<std::wstring>& paths, Target target)
 {
     if (paths.empty()) return E_INVALIDARG;
     wchar_t appData[32768]{};
@@ -114,7 +157,7 @@ static HRESULT launch(const std::vector<std::wstring>& paths)
 
     auto app = std::filesystem::path(modulePath()).parent_path().parent_path() / L"LocalConverter.App.exe";
     if (!std::filesystem::exists(app)) { DeleteFileW(selectionPath.c_str()); return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND); }
-    std::wstring commandLine = L"\"" + app.wstring() + L"\" --selection-file \"" + selectionPath.wstring() + L"\"";
+    std::wstring commandLine = L"\"" + app.wstring() + L"\" --selection-file \"" + selectionPath.wstring() + L"\" --target " + targetArgument(target);
     STARTUPINFOW startup{ sizeof(startup) };
     PROCESS_INFORMATION process{};
     BOOL started = CreateProcessW(app.c_str(), commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process);
@@ -124,9 +167,99 @@ static HRESULT launch(const std::vector<std::wstring>& paths)
     return S_OK;
 }
 
+class SubCommand final : public IExplorerCommand
+{
+    long refs = 1;
+    Target target;
+    std::vector<std::wstring> paths;
+public:
+    SubCommand(Target value, const std::vector<std::wstring>& selected) : target(value), paths(selected) { InterlockedIncrement(&objectCount); }
+    ~SubCommand() { InterlockedDecrement(&objectCount); }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override
+    {
+        if (!out) return E_POINTER;
+        *out = nullptr;
+        if (id != IID_IUnknown && id != IID_IExplorerCommand) return E_NOINTERFACE;
+        *out = static_cast<IExplorerCommand*>(this);
+        AddRef(); return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&refs); }
+    ULONG STDMETHODCALLTYPE Release() override { auto count = InterlockedDecrement(&refs); if (!count) delete this; return count; }
+    HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*, LPWSTR* title) override { return SHStrDupW(targetTitle(target), title); }
+    HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*, LPWSTR* icon) override { if (icon) *icon = nullptr; return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetToolTip(IShellItemArray*, LPWSTR* tip) override { if (tip) *tip = nullptr; return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetCanonicalName(GUID* id) override
+    {
+        if (!id) return E_POINTER;
+        *id = commandClsid;
+        id->Data4[7] += static_cast<unsigned char>(target) + 1;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetState(IShellItemArray* items, BOOL, EXPCMDSTATE* state) override
+    {
+        if (!state) return E_POINTER;
+        *state = forTarget(items ? selectedPaths(items) : paths, target).empty() ? ECS_HIDDEN : ECS_ENABLED;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Invoke(IShellItemArray* items, IBindCtx*) override
+    {
+        return launch(forTarget(items ? selectedPaths(items) : paths, target), target);
+    }
+    HRESULT STDMETHODCALLTYPE GetFlags(EXPCMDFLAGS* flags) override { if (!flags) return E_POINTER; *flags = ECF_DEFAULT; return S_OK; }
+    HRESULT STDMETHODCALLTYPE EnumSubCommands(IEnumExplorerCommand** commands) override { if (commands) *commands = nullptr; return E_NOTIMPL; }
+};
+
+class SubCommandEnumerator final : public IEnumExplorerCommand
+{
+    long refs = 1;
+    std::vector<Target> targets;
+    std::vector<std::wstring> paths;
+    size_t index = 0;
+public:
+    SubCommandEnumerator(std::vector<Target> values, const std::vector<std::wstring>& selected)
+        : targets(std::move(values)), paths(selected) { InterlockedIncrement(&objectCount); }
+    ~SubCommandEnumerator() { InterlockedDecrement(&objectCount); }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override
+    {
+        if (!out) return E_POINTER;
+        *out = nullptr;
+        if (id != IID_IUnknown && id != IID_IEnumExplorerCommand) return E_NOINTERFACE;
+        *out = static_cast<IEnumExplorerCommand*>(this);
+        AddRef(); return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&refs); }
+    ULONG STDMETHODCALLTYPE Release() override { auto count = InterlockedDecrement(&refs); if (!count) delete this; return count; }
+    HRESULT STDMETHODCALLTYPE Next(ULONG count, IExplorerCommand** commands, ULONG* fetched) override
+    {
+        if (!commands || (!fetched && count != 1)) return E_POINTER;
+        if (fetched) *fetched = 0;
+        ULONG produced = 0;
+        while (produced < count && index < targets.size())
+            commands[produced++] = new SubCommand(targets[index++], paths);
+        if (fetched) *fetched = produced;
+        return produced == count ? S_OK : S_FALSE;
+    }
+    HRESULT STDMETHODCALLTYPE Skip(ULONG count) override
+    {
+        auto remaining = targets.size() - index;
+        index += std::min<size_t>(count, remaining);
+        return count <= remaining ? S_OK : S_FALSE;
+    }
+    HRESULT STDMETHODCALLTYPE Reset() override { index = 0; return S_OK; }
+    HRESULT STDMETHODCALLTYPE Clone(IEnumExplorerCommand** result) override
+    {
+        if (!result) return E_POINTER;
+        auto copy = new SubCommandEnumerator(targets, paths);
+        copy->index = index;
+        *result = copy;
+        return S_OK;
+    }
+};
+
 class Command final : public IExplorerCommand
 {
     long refs = 1;
+    std::vector<std::wstring> currentPaths;
 public:
     Command() { InterlockedIncrement(&objectCount); }
     ~Command() { InterlockedDecrement(&objectCount); }
@@ -141,19 +274,32 @@ public:
     }
     ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&refs); }
     ULONG STDMETHODCALLTYPE Release() override { auto count = InterlockedDecrement(&refs); if (!count) delete this; return count; }
-    HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*, LPWSTR* title) override { return SHStrDupW(commandTitle(), title); }
+    HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray* items, LPWSTR* title) override
+    {
+        if (items) currentPaths = selectedPaths(items);
+        return SHStrDupW(commandTitle(), title);
+    }
     HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*, LPWSTR* icon) override { if (icon) *icon = nullptr; return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE GetToolTip(IShellItemArray*, LPWSTR* tip) override { return SHStrDupW(commandTip(), tip); }
     HRESULT STDMETHODCALLTYPE GetCanonicalName(GUID* id) override { if (!id) return E_POINTER; *id = commandClsid; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetState(IShellItemArray* items, BOOL, EXPCMDSTATE* state) override
     {
         if (!state) return E_POINTER;
-        *state = selectedPaths(items).empty() ? ECS_HIDDEN : ECS_ENABLED;
+        if (items) currentPaths = selectedPaths(items);
+        *state = currentPaths.empty() ? ECS_HIDDEN : ECS_ENABLED;
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE Invoke(IShellItemArray* items, IBindCtx*) override { return launch(selectedPaths(items)); }
-    HRESULT STDMETHODCALLTYPE GetFlags(EXPCMDFLAGS* flags) override { if (!flags) return E_POINTER; *flags = ECF_DEFAULT; return S_OK; }
-    HRESULT STDMETHODCALLTYPE EnumSubCommands(IEnumExplorerCommand** commands) override { if (commands) *commands = nullptr; return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE Invoke(IShellItemArray*, IBindCtx*) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetFlags(EXPCMDFLAGS* flags) override { if (!flags) return E_POINTER; *flags = ECF_HASSUBCOMMANDS; return S_OK; }
+    HRESULT STDMETHODCALLTYPE EnumSubCommands(IEnumExplorerCommand** commands) override
+    {
+        if (!commands) return E_POINTER;
+        std::vector<Target> targets;
+        for (auto target : { Target::Jpg, Target::Png, Target::Webp, Target::Pdf })
+            if (currentPaths.empty() || !forTarget(currentPaths, target).empty()) targets.push_back(target);
+        *commands = new SubCommandEnumerator(std::move(targets), currentPaths);
+        return S_OK;
+    }
 };
 
 class Factory final : public IClassFactory

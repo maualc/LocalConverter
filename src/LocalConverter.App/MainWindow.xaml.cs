@@ -18,20 +18,36 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = this;
         Files.CollectionChanged += (_, _) => UpdateSummary();
-        Loaded += (_, _) => LoadStartupSelection();
+        Loaded += async (_, _) => { if (LoadStartupSelection()) await ConvertFilesAsync(); };
         UpdateSummary();
     }
 
-    private void LoadStartupSelection()
+    private bool LoadStartupSelection()
     {
         var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
-        if (args.Length == 2 && args[0] == "--selection-file")
+        if (args.Length >= 2 && args[0] == "--selection-file")
         {
-            try { AddPaths(JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[1])) ?? []); }
+            try
+            {
+                var paths = JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[1])) ?? [];
+                if (args.Length == 4 && args[2] == "--target")
+                {
+                    var target = args[3].ToLowerInvariant();
+                    if (target == "pdf") AddPaths(paths.Where(path => ConversionService.Classify(path) == InputKind.Document));
+                    else if (Enum.TryParse<ImageOutput>(target, true, out var imageTarget))
+                    {
+                        ImageFormat.SelectedIndex = (int)imageTarget;
+                        AddPaths(paths.Where(path => ConversionService.Classify(path) == InputKind.Image));
+                    }
+                    return Files.Count > 0;
+                }
+                AddPaths(paths);
+            }
             catch (Exception) { MessageBox.Show(this, AppText.SelectionReadFailed, "LocalConverter", MessageBoxButton.OK, MessageBoxImage.Warning); }
             finally { try { File.Delete(args[1]); } catch { } }
         }
         else AddPaths(args);
+        return false;
     }
 
     private void AddPaths(IEnumerable<string> paths)
@@ -75,7 +91,9 @@ public partial class MainWindow : Window
         if (!_busy && e.Data.GetData(DataFormats.FileDrop) is string[] paths) AddPaths(paths);
     }
 
-    private async void Convert_Click(object sender, RoutedEventArgs e)
+    private async void Convert_Click(object sender, RoutedEventArgs e) => await ConvertFilesAsync();
+
+    private async Task ConvertFilesAsync()
     {
         if (_busy) return;
         _busy = true;
