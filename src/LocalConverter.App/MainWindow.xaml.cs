@@ -24,6 +24,7 @@ public partial class MainWindow : Window
         ImageFormat.SelectedIndex = 0;
         DocumentFormat.ItemsSource = ConversionCatalog.DocumentTargets.Select(target => target.ToUpperInvariant()).ToArray();
         DocumentFormat.SelectedIndex = 0;
+        PdfDocxModeSelector.SelectedIndex = 0;
         MediaFormat.ItemsSource = ConversionCatalog.MediaTargets.Select(target => target.ToUpperInvariant()).ToArray();
         MediaFormat.SelectedIndex = 0;
         Files.CollectionChanged += (_, _) => UpdateSummary();
@@ -82,6 +83,13 @@ public partial class MainWindow : Window
         if (sender is ComboBox { DataContext: FileEntry item, SelectedItem: FileTargetOption selected }
             && item.IsTargetEditable)
             item.SelectedTarget = selected;
+    }
+
+    private void PdfDocxMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (PdfDocxModeHint is not null)
+            PdfDocxModeHint.Text = PdfDocxModeSelector.SelectedIndex == 1
+                ? AppText.PdfDocxVisualHint : AppText.PdfDocxEditableHint;
     }
 
     private void Window_DragOver(object sender, DragEventArgs e) =>
@@ -155,7 +163,8 @@ public partial class MainWindow : Window
                     if (item.State != FileState.Converting) return;
                     item.ProgressPercent = Math.Max(item.ProgressPercent, Math.Clamp(fraction * 100, 0, 99));
                 });
-                var result = await ConversionService.ConvertAsync(item.Path, selectedTarget, progress: fileProgress);
+                var result = await ConversionService.ConvertAsync(item.Path, selectedTarget, progress: fileProgress,
+                    pdfDocxMode: PdfDocxModeSelector.SelectedIndex == 1 ? PdfDocxMode.Visual : PdfDocxMode.Editable);
                 item.ProgressPercent = 100;
                 item.State = FileState.Done;
                 item.Status = string.Format(AppText.Done, System.IO.Path.GetFileName(result));
