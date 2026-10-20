@@ -17,6 +17,8 @@ public static class AppText
     public static string StatusColumn => Get(nameof(StatusColumn));
     public static string EmptyHint => Get(nameof(EmptyHint));
     public static string Images => Get(nameof(Images));
+    public static string Media => Get(nameof(Media));
+    public static string MediaHint => Get(nameof(MediaHint));
     public static string ConvertTo => Get(nameof(ConvertTo));
     public static string TransparencyHint => Get(nameof(TransparencyHint));
     public static string SameFormatHint => Get(nameof(SameFormatHint));
@@ -43,6 +45,9 @@ public static class AppText
     public static string AnimatedImage => Get(nameof(AnimatedImage));
     public static string MultiFrameImage => Get(nameof(MultiFrameImage));
     public static string EngineMissing => Get(nameof(EngineMissing));
+    public static string MediaEngineMissing => Get(nameof(MediaEngineMissing));
+    public static string MediaNoAudio => Get(nameof(MediaNoAudio));
+    public static string MediaFailed => Get(nameof(MediaFailed));
     public static string EngineStartFailed => Get(nameof(EngineStartFailed));
     public static string ConversionTimedOut => Get(nameof(ConversionTimedOut));
     public static string DocumentFailed => Get(nameof(DocumentFailed));

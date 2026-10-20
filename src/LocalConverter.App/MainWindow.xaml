@@ -95,7 +95,7 @@
         <Border Grid.Row="3" Background="White" BorderBrush="#D9E1E4" BorderThickness="1"
                 Padding="18" Margin="0,16,0,14">
             <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="{x:Static text:AppText.Images}" FontWeight="Bold" FontSize="15"/>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -113,6 +113,14 @@
                     </StackPanel>
                     <TextBlock Text="{x:Static text:AppText.OutputHint}" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0"/>
                     <TextBlock Text="{x:Static text:AppText.PdfTextHint}" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Margin="20,0,0,0">
+                    <TextBlock Text="{x:Static text:AppText.Media}" FontWeight="Bold" FontSize="15"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="{x:Static text:AppText.ConvertTo}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <ComboBox x:Name="MediaFormat" Width="100" SelectedIndex="0"/>
+                    </StackPanel>
+                    <TextBlock Text="{x:Static text:AppText.MediaHint}" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </Grid>
         </Border>

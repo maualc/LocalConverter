@@ -10,6 +10,7 @@ $env:MSBUILDDISABLENODEREUSE = '1'
 if ($LASTEXITCODE -ne 0) { throw 'App publish failed.' }
 & (Join-Path $PSScriptRoot 'build-shell.ps1') -Output (Join-Path $stage 'shell')
 & (Join-Path $PSScriptRoot 'prepare-engine.ps1') -Stage $stage
+& (Join-Path $PSScriptRoot 'prepare-media-engine.ps1') -Stage $stage
 $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 if (!(Test-Path $iscc)) { $iscc = 'C:\Program Files\Inno Setup 6\ISCC.exe' }
 if (!(Test-Path $iscc)) { $iscc = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe' }

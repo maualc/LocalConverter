@@ -1,6 +1,8 @@
 using ImageMagick;
 using LocalConverter.Core;
 using System.IO.Compression;
+using System.Diagnostics;
+using System.Text.Json;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
@@ -191,6 +193,107 @@ public sealed class ConversionTests : IDisposable
         var source = CreatePdf(withText: false);
         await Assert.ThrowsAsync<InvalidOperationException>(() => ConversionService.ConvertAsync(source, "txt"));
         Assert.False(File.Exists(Path.ChangeExtension(source, ".txt")));
+    }
+
+    [Fact]
+    public async Task Mp4ToMp3PreservesOriginalAndUsesNumberedName()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG"))) return;
+        var source = CreateMp4(withAudio: true, "video with spaces.mp4");
+        var original = File.ReadAllBytes(source);
+        var existing = Path.ChangeExtension(source, ".mp3");
+        File.WriteAllText(existing, "keep");
+
+        Assert.Equal(InputKind.Media, ConversionCatalog.Classify(source));
+        Assert.True(ConversionCatalog.CanConvert(source, "mp3"));
+        Assert.False(ConversionCatalog.CanConvert(source, "png"));
+        var output = await ConversionService.ConvertAsync(source, "mp3");
+
+        Assert.Equal("video with spaces (1).mp3", Path.GetFileName(output));
+        Assert.Equal("keep", File.ReadAllText(existing));
+        Assert.Equal(original, File.ReadAllBytes(source));
+        Assert.True(new FileInfo(output).Length > 0);
+        var probe = RunMediaTool(Path.Combine(Path.GetDirectoryName(Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG"))!, "ffprobe.exe"),
+            "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", output);
+        Assert.Contains("mp3", probe);
+    }
+
+    [Fact]
+    public async Task Mp4WithoutAudioAndDamagedMp4AreRejected()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG"))) return;
+        var silent = CreateMp4(withAudio: false, "silent.mp4");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ConversionService.ConvertAsync(silent, "mp3"));
+        Assert.Equal(AppText.MediaNoAudio, error.Message);
+        Assert.False(File.Exists(Path.ChangeExtension(silent, ".mp3")));
+
+        var damaged = Path.Combine(_folder, "damaged.mp4");
+        File.WriteAllBytes(damaged, [1, 2, 3]);
+        error = await Assert.ThrowsAsync<InvalidOperationException>(() => ConversionService.ConvertAsync(damaged, "mp3"));
+        Assert.Equal(AppText.MediaFailed, error.Message);
+        Assert.False(File.Exists(Path.ChangeExtension(damaged, ".mp3")));
+    }
+
+    [Fact]
+    public async Task ExplorerBatchConvertsMp4WithoutOpeningWindow()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG"))) return;
+        var source = CreateMp4(withAudio: true, "batch.mp4");
+        var selection = Path.Combine(_folder, "selection.json");
+        File.WriteAllText(selection, JsonSerializer.Serialize(new[] { source }));
+
+        var result = await ExplorerConversionService.ConvertAsync(selection, "mp3");
+
+        Assert.Equal(1, result.Converted);
+        Assert.Empty(result.Failures);
+        Assert.True(File.Exists(Path.ChangeExtension(source, ".mp3")));
+    }
+
+    [Fact]
+    public async Task Mp4WithTwoAudioTracksProducesOneMp3Track()
+    {
+        var ffmpeg = Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG");
+        if (string.IsNullOrWhiteSpace(ffmpeg)) return;
+        var source = Path.Combine(_folder, "two tracks.mp4");
+        RunMediaTool(ffmpeg, "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", "color=c=black:s=32x32:d=1",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-f", "lavfi", "-i", "sine=frequency=880:duration=1",
+            "-map", "0:v:0", "-map", "1:a:0", "-map", "2:a:0",
+            "-c:v", "mpeg4", "-c:a", "aac", "-shortest", "-y", source);
+        var ffprobe = Path.Combine(Path.GetDirectoryName(ffmpeg)!, "ffprobe.exe");
+        var sourceStreams = RunMediaTool(ffprobe, "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", source);
+        Assert.Equal(2, sourceStreams.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+
+        var output = await ConversionService.ConvertAsync(source, "mp3");
+
+        var outputStreams = RunMediaTool(ffprobe, "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", output);
+        Assert.Single(outputStreams.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    private string CreateMp4(bool withAudio, string name)
+    {
+        var source = Path.Combine(_folder, name);
+        var ffmpeg = Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG")!;
+        var arguments = new List<string> { "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=32x32:d=1" };
+        if (withAudio) arguments.AddRange(["-f", "lavfi", "-i", "sine=frequency=440:duration=1"]);
+        arguments.AddRange(["-c:v", "mpeg4"]);
+        if (withAudio) arguments.AddRange(["-c:a", "aac", "-shortest"]);
+        arguments.AddRange(["-y", source]);
+        RunMediaTool(ffmpeg, [.. arguments]);
+        return source;
+    }
+
+    private static string RunMediaTool(string executable, params string[] arguments)
+    {
+        var info = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        using var process = Process.Start(info)!;
+        var standardOutput = process.StandardOutput.ReadToEnd();
+        var standardError = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, standardError);
+        return standardOutput;
     }
 
     private string CreatePdf(bool withText)

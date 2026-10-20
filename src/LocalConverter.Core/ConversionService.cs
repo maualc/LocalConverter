@@ -6,7 +6,7 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace LocalConverter.Core;
 
-public enum InputKind { Unsupported, Image, Document, Pdf }
+public enum InputKind { Unsupported, Image, Document, Pdf, Media }
 public enum ImageOutput { Jpg, Png, Webp, Bmp, Tiff, Avif }
 
 public static class ConversionService
@@ -42,6 +42,7 @@ public static class ConversionService
             InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true)), cancellationToken),
             InputKind.Document => await ConvertDocumentAsync(source, target.ToLowerInvariant(), cancellationToken),
             InputKind.Pdf => await ConvertPdfAsync(source, target.ToLowerInvariant(), cancellationToken),
+            InputKind.Media => await ConvertMediaAsync(source, cancellationToken),
             _ => throw new NotSupportedException(AppText.UnsupportedFormat)
         };
     }
@@ -74,6 +75,59 @@ public static class ConversionService
         {
             try { Directory.Delete(jobDir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    private static async Task<string> ConvertMediaAsync(string source, CancellationToken cancellationToken)
+    {
+        var ffmpeg = Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG");
+        if (string.IsNullOrWhiteSpace(ffmpeg))
+            ffmpeg = Path.Combine(AppContext.BaseDirectory, "engine", "ffmpeg", "bin", "ffmpeg.exe");
+        var ffprobe = Path.Combine(Path.GetDirectoryName(ffmpeg)!, "ffprobe.exe");
+        if (!File.Exists(ffmpeg)) throw new FileNotFoundException(AppText.MediaEngineMissing, ffmpeg);
+        if (!File.Exists(ffprobe)) throw new FileNotFoundException(AppText.MediaEngineMissing, ffprobe);
+
+        var probe = await RunMediaToolAsync(ffprobe,
+            ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0", source],
+            cancellationToken);
+        if (probe.ExitCode != 0) throw new InvalidOperationException(AppText.MediaFailed);
+        if (string.IsNullOrWhiteSpace(probe.StandardOutput)) throw new InvalidOperationException(AppText.MediaNoAudio);
+
+        var temp = TemporarySibling(source, ".mp3");
+        try
+        {
+            var result = await RunMediaToolAsync(ffmpeg,
+                ["-hide_banner", "-nostdin", "-loglevel", "error", "-i", source,
+                 "-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-q:a", "2", "-y", temp],
+                cancellationToken);
+            if (result.ExitCode != 0 || !File.Exists(temp) || new FileInfo(temp).Length == 0)
+                throw new InvalidOperationException(AppText.MediaFailed);
+            return MoveToAvailableName(temp, source, ".mp3");
+        }
+        finally { TryDelete(temp); }
+    }
+
+    private static async Task<(int ExitCode, string StandardOutput, string StandardError)> RunMediaToolAsync(
+        string executable, string[] arguments, CancellationToken cancellationToken)
+    {
+        var info = new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = Path.GetDirectoryName(executable)!
+        };
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        using var process = Process.Start(info) ?? throw new InvalidOperationException(AppText.MediaFailed);
+        var standardOutput = process.StandardOutput.ReadToEndAsync();
+        var standardError = process.StandardError.ReadToEndAsync();
+        try { await process.WaitForExitAsync(cancellationToken); }
+        catch (OperationCanceledException)
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            throw;
+        }
+        return (process.ExitCode, await standardOutput, await standardError);
     }
 
     private static string ConvertImage(string source, ImageOutput output)

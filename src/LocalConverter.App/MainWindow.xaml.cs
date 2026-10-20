@@ -21,6 +21,8 @@ public partial class MainWindow : Window
         ImageFormat.SelectedIndex = 0;
         DocumentFormat.ItemsSource = ConversionCatalog.DocumentTargets.Select(target => target.ToUpperInvariant()).ToArray();
         DocumentFormat.SelectedIndex = 0;
+        MediaFormat.ItemsSource = ConversionCatalog.MediaTargets.Select(target => target.ToUpperInvariant()).ToArray();
+        MediaFormat.SelectedIndex = 0;
         Files.CollectionChanged += (_, _) => UpdateSummary();
         Loaded += (_, _) => LoadStartupSelection();
         UpdateSummary();
@@ -88,13 +90,19 @@ public partial class MainWindow : Window
         UpdateSummary();
         var target = ((string)ImageFormat.SelectedItem).ToLowerInvariant();
         var documentTarget = ((string)DocumentFormat.SelectedItem).ToLowerInvariant();
+        var mediaTarget = ((string)MediaFormat.SelectedItem).ToLowerInvariant();
         var files = Files.ToArray();
         Progress.Maximum = files.Length;
         Progress.Value = 0;
         foreach (var item in files)
         {
             var kind = ConversionService.Classify(item.Path);
-            var selectedTarget = kind is InputKind.Document or InputKind.Pdf ? documentTarget : target;
+            var selectedTarget = kind switch
+            {
+                InputKind.Document or InputKind.Pdf => documentTarget,
+                InputKind.Media => mediaTarget,
+                _ => target
+            };
             if (!ConversionCatalog.CanConvert(item.Path, selectedTarget))
             {
                 item.State = FileState.Skipped;
@@ -134,7 +142,7 @@ public sealed class FileEntry(string path) : INotifyPropertyChanged
     private string _status = AppText.Pending;
     public string Path { get; } = path;
     public string Name => System.IO.Path.GetFileName(Path);
-    public string TypeLabel => ConversionService.Classify(Path) is InputKind.Document or InputKind.Pdf ? System.IO.Path.GetExtension(Path)[1..].ToUpperInvariant() : AppText.Image;
+    public string TypeLabel => ConversionService.Classify(Path) is InputKind.Document or InputKind.Pdf or InputKind.Media ? System.IO.Path.GetExtension(Path)[1..].ToUpperInvariant() : AppText.Image;
     public FileState State { get; set; } = FileState.Pending;
     public string Status
     {

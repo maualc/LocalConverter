@@ -19,3 +19,4 @@
 .odp|document|pdf
 .xlsx|document|pdf
 .ods|document|pdf
+.mp4|media|mp3

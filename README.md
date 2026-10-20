@@ -1,6 +1,6 @@
-# LocalConverter 0.4.0
+# LocalConverter 0.5.0
 
-PDF text extraction and safer Explorer integration upgrades.
+Local video and audio conversion to MP3.
 
 This is a reconstructed source milestone in the new version history. The original development history and installers remain in a separate private repository. No installer is attached to this milestone.
 

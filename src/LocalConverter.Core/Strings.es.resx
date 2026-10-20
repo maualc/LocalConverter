@@ -14,6 +14,8 @@
   <data name="StatusColumn" xml:space="preserve"><value>Estado</value></data>
   <data name="EmptyHint" xml:space="preserve"><value>Aún no hay archivos. Añádelos o arrástralos aquí.</value></data>
   <data name="Images" xml:space="preserve"><value>Imágenes</value></data>
+  <data name="Media" xml:space="preserve"><value>Vídeo</value></data>
+  <data name="MediaHint" xml:space="preserve"><value>El MP3 usa la primera pista de audio del MP4.</value></data>
   <data name="ConvertTo" xml:space="preserve"><value>Convertir a</value></data>
   <data name="TransparencyHint" xml:space="preserve"><value>La transparencia pasa a fondo blanco en JPG.</value></data>
   <data name="SameFormatHint" xml:space="preserve"><value>Las imágenes que ya tienen ese formato se omiten.</value></data>
@@ -40,6 +42,9 @@
   <data name="AnimatedImage" xml:space="preserve"><value>Las imágenes animadas no se convierten en esta versión.</value></data>
   <data name="MultiFrameImage" xml:space="preserve"><value>Las imágenes con varios fotogramas o páginas no se convierten en esta versión.</value></data>
   <data name="EngineMissing" xml:space="preserve"><value>No se encuentra el motor local de documentos. Reinstala LocalConverter.</value></data>
+  <data name="MediaEngineMissing" xml:space="preserve"><value>No se encuentra el motor local de vídeo. Reinstala LocalConverter.</value></data>
+  <data name="MediaNoAudio" xml:space="preserve"><value>Este MP4 no tiene pista de audio.</value></data>
+  <data name="MediaFailed" xml:space="preserve"><value>No se pudo extraer el audio de este MP4. Comprueba si está dañado o usa un códec no compatible.</value></data>
   <data name="EngineStartFailed" xml:space="preserve"><value>No se pudo iniciar LibreOffice.</value></data>
   <data name="ConversionTimedOut" xml:space="preserve"><value>La conversión tardó más de dos minutos o fue cancelada.</value></data>
   <data name="DocumentFailed" xml:space="preserve"><value>LibreOffice no pudo convertir el documento. Comprueba que no esté dañado o protegido.</value></data>

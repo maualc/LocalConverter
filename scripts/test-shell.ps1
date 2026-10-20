@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$dll = Join-Path $root 'artifacts\stage\shell\LocalConverter.Shell.0.4.0.dll'
+$dll = Join-Path $root 'artifacts\stage\shell\LocalConverter.Shell.0.5.0.dll'
 if (!(Test-Path $dll)) { throw 'Build the extension with scripts/build-shell.ps1 first.' }
 $vswhere = 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
 $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -13,6 +13,7 @@ $sample = Join-Path $env:TEMP "LocalConverter-$id-naïve.webp"
 $document = Join-Path $env:TEMP "LocalConverter-$id-document.docx"
 $rtf = Join-Path $env:TEMP "LocalConverter-$id-document.rtf"
 $pdf = Join-Path $env:TEMP "LocalConverter-$id-document.pdf"
+$mp4 = Join-Path $env:TEMP "LocalConverter-$id-video.mp4"
 $bmp = Join-Path $env:TEMP "LocalConverter-$id-image.bmp"
 $image = Join-Path $env:TEMP "LocalConverter-$id-image.png"
 $converted = [System.IO.Path]::ChangeExtension($image, '.jpg')
@@ -20,6 +21,7 @@ $converted = [System.IO.Path]::ChangeExtension($image, '.jpg')
 [System.IO.File]::WriteAllBytes($document, [byte[]]@(1,2,3))
 [System.IO.File]::WriteAllBytes($rtf, [byte[]]@(1,2,3))
 [System.IO.File]::WriteAllBytes($pdf, [byte[]]@(1,2,3))
+[System.IO.File]::WriteAllBytes($mp4, [byte[]]@(1,2,3))
 [System.IO.File]::WriteAllBytes($bmp, [byte[]]@(1,2,3))
 Add-Type -AssemblyName System.Drawing
 $bitmap = [System.Drawing.Bitmap]::new(4,4)
@@ -37,6 +39,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "COM RTF submenu test failed: $LASTEXITCODE" }
     & $exe $dll $pdf 'DOCX,ODT,RTF,TXT'
     if ($LASTEXITCODE -ne 0) { throw "COM PDF submenu test failed: $LASTEXITCODE" }
+    & $exe $dll $mp4 'MP3'
+    if ($LASTEXITCODE -ne 0) { throw "COM MP4 submenu test failed: $LASTEXITCODE" }
     & $exe $dll $bmp 'JPG,PNG,WEBP,TIFF,AVIF'
     if ($LASTEXITCODE -ne 0) { throw "COM BMP submenu test failed: $LASTEXITCODE" }
     & $exe $dll $image 'JPG,WEBP,BMP,TIFF,AVIF' 'JPG'
@@ -50,6 +54,7 @@ finally {
     Remove-Item $document -ErrorAction SilentlyContinue
     Remove-Item $rtf -ErrorAction SilentlyContinue
     Remove-Item $pdf -ErrorAction SilentlyContinue
+    Remove-Item $mp4 -ErrorAction SilentlyContinue
     Remove-Item $bmp -ErrorAction SilentlyContinue
     Remove-Item $image -ErrorAction SilentlyContinue
     Remove-Item $converted -ErrorAction SilentlyContinue

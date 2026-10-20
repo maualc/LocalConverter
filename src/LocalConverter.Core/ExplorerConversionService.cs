@@ -10,7 +10,7 @@ public static class ExplorerConversionService
     public static async Task<ExplorerConversionResult> ConvertAsync(string selectionFile, string target)
     {
         target = target.ToLowerInvariant();
-        if (target is not ("jpg" or "png" or "webp" or "bmp" or "tiff" or "avif" or "pdf" or "docx" or "odt" or "rtf" or "txt"))
+        if (target is not ("jpg" or "png" or "webp" or "bmp" or "tiff" or "avif" or "pdf" or "docx" or "odt" or "rtf" or "txt" or "mp3"))
             throw new ArgumentException("Invalid conversion target.", nameof(target));
         var paths = JsonSerializer.Deserialize<string[]>(await File.ReadAllTextAsync(selectionFile)) ?? [];
         var failures = new List<ConversionFailure>();
@@ -37,6 +37,8 @@ public static class ExplorerConversionService
     {
         FileNotFoundException missing when missing.FileName?.EndsWith("soffice.com", StringComparison.OrdinalIgnoreCase) == true
             || missing.FileName?.EndsWith("soffice.exe", StringComparison.OrdinalIgnoreCase) == true => AppText.EngineMissing,
+        FileNotFoundException missing when missing.FileName?.EndsWith("ffmpeg.exe", StringComparison.OrdinalIgnoreCase) == true
+            || missing.FileName?.EndsWith("ffprobe.exe", StringComparison.OrdinalIgnoreCase) == true => AppText.MediaEngineMissing,
         FileNotFoundException => AppText.FileNotFound,
         NotSupportedException or TimeoutException or InvalidOperationException => ex.Message,
         _ => AppText.ConversionFailed
