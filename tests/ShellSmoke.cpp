@@ -19,7 +19,7 @@ int wmain(int argc, wchar_t** argv)
     EXPCMDSTATE state = ECS_HIDDEN;
     if (FAILED(command->GetState(array, FALSE, &state)) || state != ECS_ENABLED) return 6;
     LPWSTR title = nullptr;
-    if (FAILED(command->GetTitle(array, &title)) || !title || std::wstring(title).find(L"Convertir") == std::wstring::npos) return 7;
+    if (FAILED(command->GetTitle(array, &title)) || !title || std::wstring(title) != L"Convertir a…") return 7;
     CoTaskMemFree(title);
     array->Release();
     item->Release();

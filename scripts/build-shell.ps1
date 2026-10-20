@@ -8,5 +8,5 @@ if (!$installation) { throw 'Falta la carga de trabajo C++ de Visual Studio Buil
 New-Item -ItemType Directory -Force $Output | Out-Null
 $source = Join-Path $PSScriptRoot '..\src\LocalConverter.Shell\ShellCommand.cpp'
 $dll = Join-Path $Output 'LocalConverter.Shell.dll'
-& cl.exe /nologo /std:c++17 /EHsc /MT /W4 /LD /DUNICODE /D_UNICODE $source shell32.lib advapi32.lib /link "/OUT:$dll" /EXPORT:DllGetClassObject,PRIVATE /EXPORT:DllCanUnloadNow,PRIVATE /EXPORT:DllRegisterServer,PRIVATE /EXPORT:DllUnregisterServer,PRIVATE
+& cl.exe /nologo /utf-8 /std:c++17 /EHsc /MT /W4 /LD /DUNICODE /D_UNICODE $source shell32.lib advapi32.lib /link "/OUT:$dll" /EXPORT:DllGetClassObject,PRIVATE /EXPORT:DllCanUnloadNow,PRIVATE /EXPORT:DllRegisterServer,PRIVATE /EXPORT:DllUnregisterServer,PRIVATE
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar la extensión del Explorador.' }
