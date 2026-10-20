@@ -1,5 +1,5 @@
-# Interface at 0.7.1
+# Interface at 0.8.0
 
-A source milestone connecting the older functionality to the new version series; no new feature.
+PDF to DOCX in a visual fidelity mode or an approximately editable mode.
 
 The interface follows native Windows controls and supports English and Spanish where available in this milestone.

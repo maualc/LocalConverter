@@ -1,5 +1,5 @@
 #define AppName "LocalConverter"
-#define AppVersion "0.7.1"
+#define AppVersion "0.8.0"
 
 [Setup]
 AppId={{4B745D8A-8F24-4FC2-BF6D-5E93256D1B10}
@@ -8,7 +8,7 @@ AppVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\LocalConverter
 DefaultGroupName={#AppName}
 OutputDir=..\artifacts\installer
-OutputBaseFilename=LocalConverter-Setup-0.7.1-x64
+OutputBaseFilename=LocalConverter-Setup-0.8.0-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -36,11 +36,11 @@ Source: "..\artifacts\stage\*"; DestDir: "{app}"; Flags: recursesubdirs createal
 Name: "{autoprograms}\LocalConverter"; Filename: "{app}\LocalConverter.App.exe"
 
 [Run]
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\shell\LocalConverter.Shell.0.7.1.dll"""; Flags: runhidden waituntilterminated; Check: IsWindows10; StatusMsg: "{cm:IntegratingExplorer}"
+Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\shell\LocalConverter.Shell.0.8.0.dll"""; Flags: runhidden waituntilterminated; Check: IsWindows10; StatusMsg: "{cm:IntegratingExplorer}"
 Filename: "{app}\LocalConverter.App.exe"; Description: "{cm:OpenApp}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\shell\LocalConverter.Shell.0.7.1.dll"""; Flags: runhidden waituntilterminated; Check: IsWindows10; RunOnceId: "UnregisterWin10"
+Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\shell\LocalConverter.Shell.0.8.0.dll"""; Flags: runhidden waituntilterminated; Check: IsWindows10; RunOnceId: "UnregisterWin10"
 
 [Code]
 function IsWindows10: Boolean;

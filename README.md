@@ -1,6 +1,6 @@
-# LocalConverter 0.7.1
+# LocalConverter 0.8.0
 
-A source milestone connecting the older functionality to the new version series; no new feature.
+PDF to DOCX in a visual fidelity mode or an approximately editable mode.
 
 This is a reconstructed source milestone in the new version history. The original development history and installers remain in a separate private repository. No installer is attached to this milestone.
 

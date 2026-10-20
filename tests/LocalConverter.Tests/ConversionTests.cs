@@ -3,6 +3,7 @@ using LocalConverter.Core;
 using System.IO.Compression;
 using System.Diagnostics;
 using System.Text.Json;
+using DocumentFormat.OpenXml.Packaging;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
@@ -190,10 +191,27 @@ public sealed class ConversionTests : IDisposable
         Assert.Contains(progress.Values, value => value > 0 && value < 1);
         Assert.Contains(1, progress.Values);
 
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE"))) return;
         var docx = await ConversionService.ConvertAsync(source, "docx");
         Assert.True(new FileInfo(docx).Length > 0);
         Assert.Equal(original, File.ReadAllBytes(source));
+        using var editable = WordprocessingDocument.Open(docx, false);
+        Assert.Contains("First page", editable.MainDocumentPart!.Document.InnerText);
+        Assert.Contains("Second page", editable.MainDocumentPart.Document.InnerText);
+        Assert.Equal(0, editable.MainDocumentPart.ImageParts.Count());
+    }
+
+    [Fact]
+    public async Task PdfVisualDocxKeepsEachPageAsImage()
+    {
+        var source = CreatePdf(withText: true);
+        var original = File.ReadAllBytes(source);
+        var result = await ConversionService.ConvertAsync(source, "docx", pdfDocxMode: PdfDocxMode.Visual);
+
+        Assert.Equal(original, File.ReadAllBytes(source));
+        using var docx = WordprocessingDocument.Open(result, false);
+        Assert.Equal(2, docx.MainDocumentPart!.ImageParts.Count());
+        Assert.DoesNotContain("First page", docx.MainDocumentPart.Document.InnerText);
+        Assert.Equal(2, docx.MainDocumentPart.Document.Descendants<DocumentFormat.OpenXml.Wordprocessing.SectionProperties>().Count());
     }
 
     [Fact]
