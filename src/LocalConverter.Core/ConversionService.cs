@@ -4,16 +4,11 @@ using ImageMagick;
 namespace LocalConverter.Core;
 
 public enum InputKind { Unsupported, Image, Document }
-public enum ImageOutput { Jpg, Png, Webp }
+public enum ImageOutput { Jpg, Png, Webp, Bmp, Tiff, Avif }
 
 public static class ConversionService
 {
-    public static InputKind Classify(string path) => Path.GetExtension(path).ToLowerInvariant() switch
-    {
-        ".jpg" or ".jpeg" or ".png" or ".webp" => InputKind.Image,
-        ".docx" => InputKind.Document,
-        _ => InputKind.Unsupported
-    };
+    public static InputKind Classify(string path) => ConversionCatalog.Classify(path);
 
     public static bool IsSameImageFormat(string source, ImageOutput output)
     {
@@ -22,16 +17,26 @@ public static class ConversionService
         {
             ImageOutput.Jpg => extension is ".jpg" or ".jpeg",
             ImageOutput.Png => extension == ".png",
-            _ => extension == ".webp"
+            ImageOutput.Webp => extension == ".webp",
+            ImageOutput.Bmp => extension == ".bmp",
+            ImageOutput.Tiff => extension is ".tif" or ".tiff",
+            _ => extension == ".avif"
         };
     }
 
-    public static async Task<string> ConvertAsync(string source, ImageOutput output, CancellationToken cancellationToken = default)
+    public static Task<string> ConvertAsync(string source, ImageOutput output, CancellationToken cancellationToken = default) =>
+        ConvertAsync(source, output.ToString().ToLowerInvariant(), cancellationToken);
+
+    public static async Task<string> ConvertAsync(string source, string target, CancellationToken cancellationToken = default)
     {
         if (!File.Exists(source)) throw new FileNotFoundException(AppText.FileNotFound, source);
+        if (Classify(source) == InputKind.Image &&
+            Enum.TryParse<ImageOutput>(target, true, out var selected) && IsSameImageFormat(source, selected))
+            throw new InvalidOperationException(AppText.AlreadySameFormat);
+        if (!ConversionCatalog.CanConvert(source, target)) throw new NotSupportedException(AppText.UnsupportedFormat);
         return Classify(source) switch
         {
-            InputKind.Image => await Task.Run(() => ConvertImage(source, output), cancellationToken),
+            InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true)), cancellationToken),
             InputKind.Document => await ConvertDocumentAsync(source, cancellationToken),
             _ => throw new NotSupportedException(AppText.UnsupportedFormat)
         };
@@ -39,16 +44,22 @@ public static class ConversionService
 
     private static string ConvertImage(string source, ImageOutput output)
     {
-        var extension = output switch { ImageOutput.Jpg => ".jpg", ImageOutput.Png => ".png", _ => ".webp" };
-        if (IsSameImageFormat(source, output))
-            throw new InvalidOperationException(AppText.AlreadySameFormat);
+        var extension = output switch
+        {
+            ImageOutput.Jpg => ".jpg", ImageOutput.Png => ".png", ImageOutput.Webp => ".webp",
+            ImageOutput.Bmp => ".bmp", ImageOutput.Tiff => ".tiff", _ => ".avif"
+        };
 
-        var format = output switch { ImageOutput.Jpg => MagickFormat.Jpeg, ImageOutput.Png => MagickFormat.Png, _ => MagickFormat.WebP };
+        var format = output switch
+        {
+            ImageOutput.Jpg => MagickFormat.Jpeg, ImageOutput.Png => MagickFormat.Png, ImageOutput.Webp => MagickFormat.WebP,
+            ImageOutput.Bmp => MagickFormat.Bmp, ImageOutput.Tiff => MagickFormat.Tiff, _ => MagickFormat.Avif
+        };
         var temp = TemporarySibling(source, extension);
         try
         {
             using var frames = new MagickImageCollection(source);
-            if (frames.Count != 1) throw new NotSupportedException(AppText.AnimatedImage);
+            if (frames.Count != 1) throw new NotSupportedException(AppText.MultiFrameImage);
             var frame = frames[0];
             frame.AutoOrient();
             if (output == ImageOutput.Jpg)
@@ -60,7 +71,7 @@ public static class ConversionService
             }
             else
             {
-                if (output == ImageOutput.Webp) frame.Quality = 90;
+                if (output is ImageOutput.Webp or ImageOutput.Avif) frame.Quality = 90;
                 frame.Write(temp, format);
             }
             return MoveToAvailableName(temp, source, extension);
@@ -97,7 +108,13 @@ public static class ConversionService
                 WorkingDirectory = Path.GetDirectoryName(exe)!
             };
             info.ArgumentList.Add("-env:UserInstallation=" + new Uri(profileDir + Path.DirectorySeparatorChar).AbsoluteUri);
-            foreach (var arg in new[] { "--headless", "--nologo", "--nodefault", "--norestore", "--convert-to", "pdf:writer_pdf_Export", "--outdir", outputDir, source })
+            var filter = Path.GetExtension(source).ToLowerInvariant() switch
+            {
+                ".pptx" or ".odp" => "impress_pdf_Export",
+                ".xlsx" or ".ods" => "calc_pdf_Export",
+                _ => "writer_pdf_Export"
+            };
+            foreach (var arg in new[] { "--headless", "--nologo", "--nodefault", "--norestore", "--convert-to", "pdf:" + filter, "--outdir", outputDir, source })
                 info.ArgumentList.Add(arg);
             using var process = Process.Start(info) ?? throw new InvalidOperationException(AppText.EngineStartFailed);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

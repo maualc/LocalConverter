@@ -1,5 +1,5 @@
 #define AppName "LocalConverter"
-#define AppVersion "0.2.0"
+#define AppVersion "0.3.0"
 
 [Setup]
 AppId={{4B745D8A-8F24-4FC2-BF6D-5E93256D1B10}
@@ -8,7 +8,7 @@ AppVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\LocalConverter
 DefaultGroupName={#AppName}
 OutputDir=..\artifacts\installer
-OutputBaseFilename=LocalConverter-Setup-0.2.0-x64
+OutputBaseFilename=LocalConverter-Setup-0.3.0-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

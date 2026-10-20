@@ -11,6 +11,25 @@ public sealed class ExplorerConversionTests : IDisposable
     public ExplorerConversionTests() => Directory.CreateDirectory(_folder);
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
+    [Theory]
+    [InlineData("sample.bmp", "jpg")]
+    [InlineData("sample.gif", "png")]
+    [InlineData("sample.tif", "avif")]
+    [InlineData("sample.tiff", "jpg")]
+    [InlineData("sample.avif", "tiff")]
+    [InlineData("sample.odt", "pdf")]
+    [InlineData("sample.rtf", "pdf")]
+    [InlineData("sample.doc", "pdf")]
+    [InlineData("sample.pptx", "pdf")]
+    [InlineData("sample.odp", "pdf")]
+    [InlineData("sample.xlsx", "pdf")]
+    [InlineData("sample.ods", "pdf")]
+    public void CatalogExposesNewRoutes(string path, string target)
+    {
+        Assert.True(ConversionCatalog.CanConvert(path, target));
+        Assert.Contains(Path.GetExtension(path), ConversionCatalog.SupportedExtensions);
+    }
+
     [Fact]
     public async Task ImageTargetConvertsOnlyApplicableFiles()
     {

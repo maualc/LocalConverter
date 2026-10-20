@@ -1,5 +1,5 @@
-# Interface at 0.2.0
+# Interface at 0.3.0
 
-English and Spanish localization and background conversion from File Explorer.
+More image and document formats, with a shared conversion route catalog.
 
 The interface follows native Windows controls and supports English and Spanish where available in this milestone.

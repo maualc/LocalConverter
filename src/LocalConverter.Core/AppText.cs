@@ -40,6 +40,7 @@ public static class AppText
     public static string UnsupportedFormat => Get(nameof(UnsupportedFormat));
     public static string AlreadySameFormat => Get(nameof(AlreadySameFormat));
     public static string AnimatedImage => Get(nameof(AnimatedImage));
+    public static string MultiFrameImage => Get(nameof(MultiFrameImage));
     public static string EngineMissing => Get(nameof(EngineMissing));
     public static string EngineStartFailed => Get(nameof(EngineStartFailed));
     public static string ConversionTimedOut => Get(nameof(ConversionTimedOut));

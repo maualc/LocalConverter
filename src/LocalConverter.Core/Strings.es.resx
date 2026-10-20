@@ -37,10 +37,11 @@
   <data name="UnsupportedFormat" xml:space="preserve"><value>Formato no compatible.</value></data>
   <data name="AlreadySameFormat" xml:space="preserve"><value>El archivo ya tiene ese formato. Elige otro.</value></data>
   <data name="AnimatedImage" xml:space="preserve"><value>Las imágenes animadas no se convierten en esta versión.</value></data>
+  <data name="MultiFrameImage" xml:space="preserve"><value>Las imágenes con varios fotogramas o páginas no se convierten en esta versión.</value></data>
   <data name="EngineMissing" xml:space="preserve"><value>No se encuentra el motor local de documentos. Reinstala LocalConverter.</value></data>
   <data name="EngineStartFailed" xml:space="preserve"><value>No se pudo iniciar LibreOffice.</value></data>
   <data name="ConversionTimedOut" xml:space="preserve"><value>La conversión tardó más de dos minutos o fue cancelada.</value></data>
-  <data name="DocumentFailed" xml:space="preserve"><value>LibreOffice no pudo convertir el documento. Comprueba que el DOCX no esté dañado o protegido.</value></data>
+  <data name="DocumentFailed" xml:space="preserve"><value>LibreOffice no pudo convertir el documento. Comprueba que no esté dañado o protegido.</value></data>
   <data name="NoAvailableName" xml:space="preserve"><value>No se encontró un nombre libre para el resultado.</value></data>
   <data name="FileCountOne" xml:space="preserve"><value>{0} archivo</value></data>
   <data name="FileCountMany" xml:space="preserve"><value>{0} archivos</value></data>

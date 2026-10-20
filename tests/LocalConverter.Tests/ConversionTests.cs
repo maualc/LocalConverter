@@ -56,6 +56,89 @@ public sealed class ConversionTests : IDisposable
     }
 
     [Fact]
+    public async Task BmpAndStaticGifUseCatalogRoutes()
+    {
+        var bmp = Path.Combine(_folder, "bitmap.bmp");
+        var gif = Path.Combine(_folder, "still.gif");
+        using (var image = new MagickImage(MagickColors.Blue, 3, 3))
+        {
+            image.Write(bmp, MagickFormat.Bmp);
+            image.Write(gif, MagickFormat.Gif);
+        }
+
+        Assert.True(ConversionCatalog.CanConvert(bmp, "png"));
+        Assert.False(ConversionCatalog.CanConvert(bmp, "bmp"));
+        Assert.True(ConversionCatalog.CanConvert(gif, "bmp"));
+        var png = await ConversionService.ConvertAsync(bmp, "png");
+        var result = await ConversionService.ConvertAsync(gif, "bmp");
+        using var pngImage = new MagickImage(png);
+        using var bmpImage = new MagickImage(result);
+        Assert.Equal(MagickFormat.Png, pngImage.Format);
+        Assert.Equal(MagickFormat.Bmp, bmpImage.Format);
+    }
+
+    [Fact]
+    public async Task AnimatedGifIsRejectedWithoutOutput()
+    {
+        var source = Path.Combine(_folder, "animated.gif");
+        using (var frames = new MagickImageCollection())
+        {
+            frames.Add(new MagickImage(MagickColors.Red, 2, 2));
+            frames.Add(new MagickImage(MagickColors.Blue, 2, 2));
+            frames.Write(source, MagickFormat.Gif);
+        }
+        await Assert.ThrowsAsync<NotSupportedException>(() => ConversionService.ConvertAsync(source, "png"));
+        Assert.False(File.Exists(Path.Combine(_folder, "animated.png")));
+    }
+
+    [Fact]
+    public async Task AvifAndTiffRoundTripThroughConverter()
+    {
+        foreach (var format in new[] { MagickFormat.Avif, MagickFormat.Tiff })
+        {
+            var path = Path.Combine(_folder, "probe." + format.ToString().ToLowerInvariant());
+            using (var source = new MagickImage(MagickColors.Red, 4, 4)) source.Write(path, format);
+            var outputPath = await ConversionService.ConvertAsync(path, "png");
+            using var output = new MagickImage(outputPath);
+            Assert.Equal(MagickFormat.Png, output.Format);
+        }
+        var png = Path.Combine(_folder, "plain.png");
+        using (var source = new MagickImage(MagickColors.Red, 4, 4)) source.Write(png, MagickFormat.Png);
+        foreach (var target in new[] { "avif", "tiff" })
+        {
+            var outputPath = await ConversionService.ConvertAsync(png, target);
+            using var output = new MagickImage(outputPath);
+            Assert.Equal(target == "avif" ? MagickFormat.Avif : MagickFormat.Tiff, output.Format);
+        }
+    }
+
+    [Fact]
+    public async Task MultiPageTiffIsRejectedWithoutOutput()
+    {
+        var source = Path.Combine(_folder, "pages.tiff");
+        using (var frames = new MagickImageCollection())
+        {
+            frames.Add(new MagickImage(MagickColors.Red, 2, 2));
+            frames.Add(new MagickImage(MagickColors.Blue, 2, 2));
+            frames.Write(source, MagickFormat.Tiff);
+        }
+        await Assert.ThrowsAsync<NotSupportedException>(() => ConversionService.ConvertAsync(source, "jpg"));
+        Assert.False(File.Exists(Path.Combine(_folder, "pages.jpg")));
+    }
+
+    [Fact]
+    public async Task RtfToPdfUsesPrivateEngineWhenProvided()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE"))) return;
+        var source = Path.Combine(_folder, "a document.rtf");
+        File.WriteAllText(source, @"{\rtf1\ansi LocalConverter test}");
+        var original = File.ReadAllBytes(source);
+        var result = await ConversionService.ConvertAsync(source, "pdf");
+        Assert.Equal(original, File.ReadAllBytes(source));
+        Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(result), 0, 4));
+    }
+
+    [Fact]
     public async Task DocxToPdfUsesPrivateEngineWhenProvided()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE"))) return;
@@ -69,7 +152,7 @@ public sealed class ConversionTests : IDisposable
         }
         var original = File.ReadAllBytes(source);
 
-        var result = await ConversionService.ConvertAsync(source, ImageOutput.Jpg);
+        var result = await ConversionService.ConvertAsync(source, "pdf");
 
         Assert.Equal(original, File.ReadAllBytes(source));
         Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(result), 0, 4));

@@ -17,6 +17,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = this;
+        ImageFormat.ItemsSource = ConversionCatalog.ImageTargets.Select(target => target.ToUpperInvariant()).ToArray();
+        ImageFormat.SelectedIndex = 0;
+        DocumentFormats.Text = string.Join(", ", ConversionCatalog.SupportedExtensions
+            .Where(extension => ConversionCatalog.Classify("file" + extension) == InputKind.Document)
+            .Select(extension => extension[1..].ToUpperInvariant())) + " → PDF";
         Files.CollectionChanged += (_, _) => UpdateSummary();
         Loaded += (_, _) => LoadStartupSelection();
         UpdateSummary();
@@ -56,7 +61,7 @@ public partial class MainWindow : Window
 
     private void Add_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Multiselect = true, Filter = $"{AppText.CompatibleFiles}|*.webp;*.png;*.jpg;*.jpeg;*.docx|{AppText.AllFiles}|*.*" };
+        var dialog = new OpenFileDialog { Multiselect = true, Filter = $"{AppText.CompatibleFiles}|{ConversionCatalog.FileDialogFilter}|{AppText.AllFiles}|*.*" };
         if (dialog.ShowDialog(this) == true) AddPaths(dialog.FileNames);
     }
 
@@ -82,13 +87,15 @@ public partial class MainWindow : Window
         if (_busy) return;
         _busy = true;
         UpdateSummary();
-        var target = (ImageOutput)ImageFormat.SelectedIndex;
+        var target = ((string)ImageFormat.SelectedItem).ToLowerInvariant();
         var files = Files.ToArray();
         Progress.Maximum = files.Length;
         Progress.Value = 0;
         foreach (var item in files)
         {
-            if (ConversionService.Classify(item.Path) == InputKind.Image && ConversionService.IsSameImageFormat(item.Path, target))
+            var kind = ConversionService.Classify(item.Path);
+            var selectedTarget = kind == InputKind.Document ? "pdf" : target;
+            if (!ConversionCatalog.CanConvert(item.Path, selectedTarget))
             {
                 item.State = FileState.Skipped;
                 item.Status = AppText.SkippedSameFormat;
@@ -99,7 +106,7 @@ public partial class MainWindow : Window
             item.Status = AppText.Converting;
             try
             {
-                var result = await ConversionService.ConvertAsync(item.Path, target);
+                var result = await ConversionService.ConvertAsync(item.Path, selectedTarget);
                 item.State = FileState.Done;
                 item.Status = string.Format(AppText.Done, System.IO.Path.GetFileName(result));
             }
@@ -124,7 +131,7 @@ public sealed class FileEntry(string path) : INotifyPropertyChanged
     private string _status = AppText.Pending;
     public string Path { get; } = path;
     public string Name => System.IO.Path.GetFileName(Path);
-    public string TypeLabel => ConversionService.Classify(Path) == InputKind.Document ? "DOCX" : AppText.Image;
+    public string TypeLabel => ConversionService.Classify(Path) == InputKind.Document ? System.IO.Path.GetExtension(Path)[1..].ToUpperInvariant() : AppText.Image;
     public FileState State { get; set; } = FileState.Pending;
     public string Status
     {

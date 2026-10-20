@@ -9,26 +9,19 @@ public static class ExplorerConversionService
 {
     public static async Task<ExplorerConversionResult> ConvertAsync(string selectionFile, string target)
     {
-        var output = target.ToLowerInvariant() switch
-        {
-            "jpg" => ImageOutput.Jpg,
-            "png" => ImageOutput.Png,
-            "webp" => ImageOutput.Webp,
-            "pdf" => (ImageOutput?)null,
-            _ => throw new ArgumentException("Invalid conversion target.", nameof(target))
-        };
+        target = target.ToLowerInvariant();
+        if (target is not ("jpg" or "png" or "webp" or "bmp" or "tiff" or "avif" or "pdf"))
+            throw new ArgumentException("Invalid conversion target.", nameof(target));
         var paths = JsonSerializer.Deserialize<string[]>(await File.ReadAllTextAsync(selectionFile)) ?? [];
         var failures = new List<ConversionFailure>();
         var converted = 0;
 
         foreach (var path in paths.Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var kind = ConversionService.Classify(path);
-            if (output is null ? kind != InputKind.Document : kind != InputKind.Image) continue;
-            if (output is ImageOutput imageOutput && ConversionService.IsSameImageFormat(path, imageOutput)) continue;
+            if (!ConversionCatalog.CanConvert(path, target)) continue;
             try
             {
-                await ConversionService.ConvertAsync(path, output ?? ImageOutput.Jpg);
+                await ConversionService.ConvertAsync(path, target);
                 converted++;
             }
             catch (Exception ex)

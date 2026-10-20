@@ -9,6 +9,8 @@
 #include <filesystem>
 #include <algorithm>
 #include <utility>
+#include <fstream>
+#include <map>
 
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "shlwapi.lib")
@@ -22,7 +24,7 @@ static bool spanishUi() { return PRIMARYLANGID(GetUserDefaultUILanguage()) == LA
 static const wchar_t* commandTitle() { return spanishUi() ? L"Convertir a" : L"Convert to"; }
 static const wchar_t* commandTip() { return spanishUi() ? L"Convertir archivos con LocalConverter" : L"Convert files with LocalConverter"; }
 
-enum class Target { Jpg, Png, Webp, Pdf };
+enum class Target { Jpg, Png, Webp, Bmp, Tiff, Avif, Pdf };
 
 static const wchar_t* targetTitle(Target target)
 {
@@ -31,6 +33,9 @@ static const wchar_t* targetTitle(Target target)
     case Target::Jpg: return L"JPG";
     case Target::Png: return L"PNG";
     case Target::Webp: return L"WEBP";
+    case Target::Bmp: return L"BMP";
+    case Target::Tiff: return L"TIFF";
+    case Target::Avif: return L"AVIF";
     default: return L"PDF";
     }
 }
@@ -42,26 +47,11 @@ static const wchar_t* targetArgument(Target target)
     case Target::Jpg: return L"jpg";
     case Target::Png: return L"png";
     case Target::Webp: return L"webp";
+    case Target::Bmp: return L"bmp";
+    case Target::Tiff: return L"tiff";
+    case Target::Avif: return L"avif";
     default: return L"pdf";
     }
-}
-
-static bool eligible(const std::wstring& path, Target target)
-{
-    auto ext = std::filesystem::path(path).extension().wstring();
-    std::transform(ext.begin(), ext.end(), ext.begin(), towlower);
-    if (target == Target::Pdf) return ext == L".docx";
-    if (ext != L".jpg" && ext != L".jpeg" && ext != L".png" && ext != L".webp") return false;
-    if (target == Target::Jpg) return ext != L".jpg" && ext != L".jpeg";
-    if (target == Target::Png) return ext != L".png";
-    return ext != L".webp";
-}
-
-static std::vector<std::wstring> forTarget(const std::vector<std::wstring>& paths, Target target)
-{
-    std::vector<std::wstring> filtered;
-    for (const auto& path : paths) if (eligible(path, target)) filtered.push_back(path);
-    return filtered;
 }
 
 static std::wstring modulePath()
@@ -71,11 +61,53 @@ static std::wstring modulePath()
     return buffer;
 }
 
+static const std::map<std::wstring, std::string>& catalog()
+{
+    static const auto routes = []
+    {
+        std::map<std::wstring, std::string> result;
+        auto path = std::filesystem::path(modulePath()).parent_path().parent_path() / L"conversion-formats.txt";
+        std::ifstream file(path);
+        std::string line;
+        while (std::getline(file, line))
+        {
+            if (line.empty() || line[0] == '#') continue;
+            auto first = line.find('|');
+            auto second = line.find('|', first == std::string::npos ? first : first + 1);
+            if (first == std::string::npos || second == std::string::npos) continue;
+            auto extension = line.substr(0, first);
+            if (extension.empty() || extension[0] != '.') continue;
+            result[std::wstring(extension.begin(), extension.end())] = "," + line.substr(second + 1) + ",";
+        }
+        return result;
+    }();
+    return routes;
+}
+
+static bool eligible(const std::wstring& path, Target target)
+{
+    auto ext = std::filesystem::path(path).extension().wstring();
+    std::transform(ext.begin(), ext.end(), ext.begin(), towlower);
+    auto route = catalog().find(ext);
+    if (route == catalog().end()) return false;
+    auto targetName = targetArgument(target);
+    std::string targetText;
+    for (const wchar_t* character = targetName; *character; ++character) targetText += static_cast<char>(*character);
+    return route->second.find("," + targetText + ",") != std::string::npos;
+}
+
+static std::vector<std::wstring> forTarget(const std::vector<std::wstring>& paths, Target target)
+{
+    std::vector<std::wstring> filtered;
+    for (const auto& path : paths) if (eligible(path, target)) filtered.push_back(path);
+    return filtered;
+}
+
 static bool supported(const std::wstring& path)
 {
     auto ext = std::filesystem::path(path).extension().wstring();
     std::transform(ext.begin(), ext.end(), ext.begin(), towlower);
-    return ext == L".jpg" || ext == L".jpeg" || ext == L".png" || ext == L".webp" || ext == L".docx";
+    return catalog().find(ext) != catalog().end();
 }
 
 static std::vector<std::wstring> selectedPaths(IShellItemArray* items)
@@ -295,7 +327,7 @@ public:
     {
         if (!commands) return E_POINTER;
         std::vector<Target> targets;
-        for (auto target : { Target::Jpg, Target::Png, Target::Webp, Target::Pdf })
+        for (auto target : { Target::Jpg, Target::Png, Target::Webp, Target::Bmp, Target::Tiff, Target::Avif, Target::Pdf })
             if (currentPaths.empty() || !forTarget(currentPaths, target).empty()) targets.push_back(target);
         *commands = new SubCommandEnumerator(std::move(targets), currentPaths);
         return S_OK;
@@ -365,9 +397,9 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer()
     if (FAILED(result)) return result;
     result = setString(HKEY_CURRENT_USER, base + L"\\InprocServer32", L"ThreadingModel", L"Apartment");
     if (FAILED(result)) return result;
-    for (auto extension : { L".jpg", L".jpeg", L".png", L".webp", L".docx" })
+    for (const auto& [extension, targets] : catalog())
     {
-        std::wstring key = L"Software\\Classes\\SystemFileAssociations\\" + std::wstring(extension) + L"\\shell\\LocalConverter";
+        std::wstring key = L"Software\\Classes\\SystemFileAssociations\\" + extension + L"\\shell\\LocalConverter";
         result = setString(HKEY_CURRENT_USER, key, L"MUIVerb", commandTitle());
         if (FAILED(result)) return result;
         result = setString(HKEY_CURRENT_USER, key, L"ExplorerCommandHandler", clsidText);
@@ -381,9 +413,9 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer()
 
 extern "C" __declspec(dllexport) HRESULT __stdcall DllUnregisterServer()
 {
-    for (auto extension : { L".jpg", L".jpeg", L".png", L".webp", L".docx" })
+    for (const auto& [extension, targets] : catalog())
     {
-        std::wstring key = L"Software\\Classes\\SystemFileAssociations\\" + std::wstring(extension) + L"\\shell\\LocalConverter";
+        std::wstring key = L"Software\\Classes\\SystemFileAssociations\\" + extension + L"\\shell\\LocalConverter";
         RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str());
     }
     std::wstring base = L"Software\\Classes\\CLSID\\" + std::wstring(clsidText);

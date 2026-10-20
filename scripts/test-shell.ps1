@@ -11,10 +11,14 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not compile the extension smoke test.' }
 $id = [guid]::NewGuid().ToString('N')
 $sample = Join-Path $env:TEMP "LocalConverter-$id-naïve.webp"
 $document = Join-Path $env:TEMP "LocalConverter-$id-document.docx"
+$rtf = Join-Path $env:TEMP "LocalConverter-$id-document.rtf"
+$bmp = Join-Path $env:TEMP "LocalConverter-$id-image.bmp"
 $image = Join-Path $env:TEMP "LocalConverter-$id-image.png"
 $converted = [System.IO.Path]::ChangeExtension($image, '.jpg')
 [System.IO.File]::WriteAllBytes($sample, [byte[]]@(1,2,3))
 [System.IO.File]::WriteAllBytes($document, [byte[]]@(1,2,3))
+[System.IO.File]::WriteAllBytes($rtf, [byte[]]@(1,2,3))
+[System.IO.File]::WriteAllBytes($bmp, [byte[]]@(1,2,3))
 Add-Type -AssemblyName System.Drawing
 $bitmap = [System.Drawing.Bitmap]::new(4,4)
 try { $bitmap.Save($image, [System.Drawing.Imaging.ImageFormat]::Png) }
@@ -23,11 +27,15 @@ Remove-Item $converted -ErrorAction SilentlyContinue
 $previousLocalAppData = $env:LOCALAPPDATA
 $env:LOCALAPPDATA = Join-Path $root 'artifacts\test-localappdata'
 try {
-    & $exe $dll $sample 'JPG,PNG'
+    & $exe $dll $sample 'JPG,PNG,BMP,TIFF,AVIF'
     if ($LASTEXITCODE -ne 0) { throw "COM smoke test failed: $LASTEXITCODE" }
     & $exe $dll $document 'PDF'
     if ($LASTEXITCODE -ne 0) { throw "COM document submenu test failed: $LASTEXITCODE" }
-    & $exe $dll $image 'JPG,WEBP' 'JPG'
+    & $exe $dll $rtf 'PDF'
+    if ($LASTEXITCODE -ne 0) { throw "COM RTF submenu test failed: $LASTEXITCODE" }
+    & $exe $dll $bmp 'JPG,PNG,WEBP,TIFF,AVIF'
+    if ($LASTEXITCODE -ne 0) { throw "COM BMP submenu test failed: $LASTEXITCODE" }
+    & $exe $dll $image 'JPG,WEBP,BMP,TIFF,AVIF' 'JPG'
     if ($LASTEXITCODE -ne 0) { throw "COM conversion launch test failed: $LASTEXITCODE" }
     for ($attempt = 0; $attempt -lt 150 -and !(Test-Path $converted); $attempt++) { Start-Sleep -Milliseconds 100 }
     if (!(Test-Path $converted)) { throw 'The background conversion did not create a JPG.' }
@@ -36,6 +44,8 @@ finally {
     $env:LOCALAPPDATA = $previousLocalAppData
     Remove-Item $sample -ErrorAction SilentlyContinue
     Remove-Item $document -ErrorAction SilentlyContinue
+    Remove-Item $rtf -ErrorAction SilentlyContinue
+    Remove-Item $bmp -ErrorAction SilentlyContinue
     Remove-Item $image -ErrorAction SilentlyContinue
     Remove-Item $converted -ErrorAction SilentlyContinue
 }

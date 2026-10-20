@@ -1,0 +1,19 @@
+# One input extension per line: extension|kind|comma-separated output formats.
+# Keep this file ASCII so the native Explorer command can read it without a codec.
+.jpg|image|png,webp,bmp,tiff,avif
+.jpeg|image|png,webp,bmp,tiff,avif
+.png|image|jpg,webp,bmp,tiff,avif
+.webp|image|jpg,png,bmp,tiff,avif
+.bmp|image|jpg,png,webp,tiff,avif
+.gif|image|jpg,png,webp,bmp,tiff,avif
+.tif|image|jpg,png,webp,bmp,avif
+.tiff|image|jpg,png,webp,bmp,avif
+.avif|image|jpg,png,webp,bmp,tiff
+.docx|document|pdf
+.odt|document|pdf
+.rtf|document|pdf
+.doc|document|pdf
+.pptx|document|pdf
+.odp|document|pdf
+.xlsx|document|pdf
+.ods|document|pdf
