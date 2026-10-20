@@ -17,6 +17,10 @@ static long objectCount = 0;
 static const CLSID commandClsid = { 0x3d77a34f, 0x54a8, 0x4bb7, { 0xa6, 0x2f, 0x5b, 0x7d, 0xe7, 0x01, 0x47, 0x30 } };
 static const wchar_t* clsidText = L"{3D77A34F-54A8-4BB7-A62F-5B7DE7014730}";
 
+static bool spanishUi() { return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH; }
+static const wchar_t* commandTitle() { return spanishUi() ? L"Convertir a…" : L"Convert to…"; }
+static const wchar_t* commandTip() { return spanishUi() ? L"Convertir archivos con LocalConverter" : L"Convert files with LocalConverter"; }
+
 static std::wstring modulePath()
 {
     wchar_t buffer[32768]{};
@@ -137,9 +141,9 @@ public:
     }
     ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&refs); }
     ULONG STDMETHODCALLTYPE Release() override { auto count = InterlockedDecrement(&refs); if (!count) delete this; return count; }
-    HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*, LPWSTR* title) override { return SHStrDupW(L"Convertir a…", title); }
+    HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*, LPWSTR* title) override { return SHStrDupW(commandTitle(), title); }
     HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*, LPWSTR* icon) override { if (icon) *icon = nullptr; return E_NOTIMPL; }
-    HRESULT STDMETHODCALLTYPE GetToolTip(IShellItemArray*, LPWSTR* tip) override { return SHStrDupW(L"Convertir archivos con LocalConverter", tip); }
+    HRESULT STDMETHODCALLTYPE GetToolTip(IShellItemArray*, LPWSTR* tip) override { return SHStrDupW(commandTip(), tip); }
     HRESULT STDMETHODCALLTYPE GetCanonicalName(GUID* id) override { if (!id) return E_POINTER; *id = commandClsid; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetState(IShellItemArray* items, BOOL, EXPCMDSTATE* state) override
     {
@@ -218,7 +222,7 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer()
     for (auto extension : { L".jpg", L".jpeg", L".png", L".webp", L".docx" })
     {
         std::wstring key = L"Software\\Classes\\SystemFileAssociations\\" + std::wstring(extension) + L"\\shell\\LocalConverter";
-        result = setString(HKEY_CURRENT_USER, key, L"MUIVerb", L"Convertir a…");
+        result = setString(HKEY_CURRENT_USER, key, L"MUIVerb", commandTitle());
         if (FAILED(result)) return result;
         result = setString(HKEY_CURRENT_USER, key, L"ExplorerCommandHandler", clsidText);
         if (FAILED(result)) return result;

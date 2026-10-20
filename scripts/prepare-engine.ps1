@@ -9,7 +9,7 @@ $expectedHash = '4BDE93374AEF4409243505B20D16561A4628AC7591457DD01FC6E1CCF571BA6
 if (!(Test-Path $package)) {
     Invoke-WebRequest "https://download.documentfoundation.org/libreoffice/portable/$version/$fileName" -OutFile $package
 }
-if ((Get-FileHash $package -Algorithm SHA256).Hash -ne $expectedHash) { throw 'El paquete de LibreOffice no coincide con el SHA256 oficial.' }
+if ((Get-FileHash $package -Algorithm SHA256).Hash -ne $expectedHash) { throw 'The LibreOffice package does not match the official SHA256 hash.' }
 
 $extracted = Join-Path $cache 'LibreOfficeExtracted'
 $soffice = Join-Path $extracted 'App\libreoffice\program\soffice.com'
@@ -30,9 +30,9 @@ if (!(Test-Path $soffice)) {
         Move-Item (Join-Path $fullDir '_7z.dll') (Join-Path $fullDir '7z.dll')
     }
     & $seven x $package "-o$extracted" -y | Out-Null
-    if (!(Test-Path $soffice)) { throw 'No se encontró soffice.com en el paquete portátil.' }
+    if (!(Test-Path $soffice)) { throw 'soffice.com was not found in the portable package.' }
 }
 $destination = Join-Path $Stage 'engine\libreoffice'
 New-Item -ItemType Directory -Force $destination | Out-Null
 Copy-Item (Join-Path $extracted 'App\libreoffice\*') $destination -Recurse -Force
-if (!(Test-Path (Join-Path $destination 'program\soffice.com'))) { throw 'El motor privado no se copió correctamente.' }
+if (!(Test-Path (Join-Path $destination 'program\soffice.com'))) { throw 'The private document engine was not copied correctly.' }

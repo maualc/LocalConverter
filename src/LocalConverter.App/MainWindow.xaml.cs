@@ -28,7 +28,7 @@ public partial class MainWindow : Window
         if (args.Length == 2 && args[0] == "--selection-file")
         {
             try { AddPaths(JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[1])) ?? []); }
-            catch (Exception ex) { MessageBox.Show(this, "No se pudo leer la selección: " + ex.Message, "LocalConverter", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception) { MessageBox.Show(this, AppText.SelectionReadFailed, "LocalConverter", MessageBoxButton.OK, MessageBoxImage.Warning); }
             finally { try { File.Delete(args[1]); } catch { } }
         }
         else AddPaths(args);
@@ -47,7 +47,7 @@ public partial class MainWindow : Window
     private void UpdateSummary()
     {
         EmptyHint.Visibility = Files.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Summary.Text = Files.Count == 1 ? "1 archivo" : $"{Files.Count} archivos";
+        Summary.Text = AppText.FileCount(Files.Count);
         ConvertButton.IsEnabled = !_busy && Files.Count > 0;
         RemoveButton.IsEnabled = !_busy && Files.Count > 0;
         ClearButton.IsEnabled = !_busy && Files.Count > 0;
@@ -56,7 +56,7 @@ public partial class MainWindow : Window
 
     private void Add_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Multiselect = true, Filter = "Archivos compatibles|*.webp;*.png;*.jpg;*.jpeg;*.docx|Todos los archivos|*.*" };
+        var dialog = new OpenFileDialog { Multiselect = true, Filter = $"{AppText.CompatibleFiles}|*.webp;*.png;*.jpg;*.jpeg;*.docx|{AppText.AllFiles}|*.*" };
         if (dialog.ShowDialog(this) == true) AddPaths(dialog.FileNames);
     }
 
@@ -88,31 +88,50 @@ public partial class MainWindow : Window
         {
             if (ConversionService.Classify(item.Path) == InputKind.Image && ConversionService.IsSameImageFormat(item.Path, target))
             {
-                item.Status = "Omitido: ya tiene ese formato";
+                item.State = FileState.Skipped;
+                item.Status = AppText.SkippedSameFormat;
                 Progress.Value++;
                 continue;
             }
-            item.Status = "Convirtiendo…";
+            item.State = FileState.Converting;
+            item.Status = AppText.Converting;
             try
             {
                 var result = await ConversionService.ConvertAsync(item.Path, target);
-                item.Status = "Hecho: " + System.IO.Path.GetFileName(result);
+                item.State = FileState.Done;
+                item.Status = string.Format(AppText.Done, System.IO.Path.GetFileName(result));
             }
-            catch (Exception ex) { item.Status = "Error: " + ex.Message; }
+            catch (Exception ex)
+            {
+                item.State = FileState.Error;
+                var message = ex switch
+                {
+                    FileNotFoundException missing when missing.FileName?.EndsWith("soffice.com", StringComparison.OrdinalIgnoreCase) == true
+                        || missing.FileName?.EndsWith("soffice.exe", StringComparison.OrdinalIgnoreCase) == true => AppText.EngineMissing,
+                    FileNotFoundException => AppText.FileNotFound,
+                    NotSupportedException or TimeoutException or InvalidOperationException => ex.Message,
+                    _ => AppText.ConversionFailed
+                };
+                item.Status = string.Format(AppText.Error, message);
+            }
             Progress.Value++;
         }
         _busy = false;
         UpdateSummary();
-        Summary.Text = $"Terminado: {files.Count(f => f.Status.StartsWith("Hecho:"))} convertidos, {files.Count(f => f.Status.StartsWith("Omitido:"))} omitidos, {files.Count(f => f.Status.StartsWith("Error:"))} errores";
+        Summary.Text = AppText.Finished(files.Count(f => f.State == FileState.Done),
+            files.Count(f => f.State == FileState.Skipped), files.Count(f => f.State == FileState.Error));
     }
 }
 
+public enum FileState { Pending, Converting, Done, Skipped, Error }
+
 public sealed class FileEntry(string path) : INotifyPropertyChanged
 {
-    private string _status = "Pendiente";
+    private string _status = AppText.Pending;
     public string Path { get; } = path;
     public string Name => System.IO.Path.GetFileName(Path);
-    public string TypeLabel => ConversionService.Classify(Path) == InputKind.Document ? "DOCX" : "Imagen";
+    public string TypeLabel => ConversionService.Classify(Path) == InputKind.Document ? "DOCX" : AppText.Image;
+    public FileState State { get; set; } = FileState.Pending;
     public string Status
     {
         get => _status;

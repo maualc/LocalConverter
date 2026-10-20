@@ -28,12 +28,12 @@ public static class ConversionService
 
     public static async Task<string> ConvertAsync(string source, ImageOutput output, CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(source)) throw new FileNotFoundException("No se encuentra el archivo.", source);
+        if (!File.Exists(source)) throw new FileNotFoundException(AppText.FileNotFound, source);
         return Classify(source) switch
         {
             InputKind.Image => await Task.Run(() => ConvertImage(source, output), cancellationToken),
             InputKind.Document => await ConvertDocumentAsync(source, cancellationToken),
-            _ => throw new NotSupportedException("Formato no compatible.")
+            _ => throw new NotSupportedException(AppText.UnsupportedFormat)
         };
     }
 
@@ -41,14 +41,14 @@ public static class ConversionService
     {
         var extension = output switch { ImageOutput.Jpg => ".jpg", ImageOutput.Png => ".png", _ => ".webp" };
         if (IsSameImageFormat(source, output))
-            throw new InvalidOperationException("El archivo ya tiene ese formato. Elige otro.");
+            throw new InvalidOperationException(AppText.AlreadySameFormat);
 
         var format = output switch { ImageOutput.Jpg => MagickFormat.Jpeg, ImageOutput.Png => MagickFormat.Png, _ => MagickFormat.WebP };
         var temp = TemporarySibling(source, extension);
         try
         {
             using var frames = new MagickImageCollection(source);
-            if (frames.Count != 1) throw new NotSupportedException("Las imágenes animadas no se convierten en esta versión.");
+            if (frames.Count != 1) throw new NotSupportedException(AppText.AnimatedImage);
             var frame = frames[0];
             frame.AutoOrient();
             if (output == ImageOutput.Jpg)
@@ -78,7 +78,7 @@ public static class ConversionService
         {
             var fallback = Path.ChangeExtension(exe, ".exe");
             if (File.Exists(fallback)) exe = fallback;
-            else throw new FileNotFoundException("No se encuentra el motor local de documentos. Reinstala LocalConverter.", exe);
+            else throw new FileNotFoundException(AppText.EngineMissing, exe);
         }
 
         var jobDir = Path.Combine(Path.GetTempPath(), "LocalConverter", Guid.NewGuid().ToString("N"));
@@ -99,18 +99,18 @@ public static class ConversionService
             info.ArgumentList.Add("-env:UserInstallation=" + new Uri(profileDir + Path.DirectorySeparatorChar).AbsoluteUri);
             foreach (var arg in new[] { "--headless", "--nologo", "--nodefault", "--norestore", "--convert-to", "pdf:writer_pdf_Export", "--outdir", outputDir, source })
                 info.ArgumentList.Add(arg);
-            using var process = Process.Start(info) ?? throw new InvalidOperationException("No se pudo iniciar LibreOffice.");
+            using var process = Process.Start(info) ?? throw new InvalidOperationException(AppText.EngineStartFailed);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromMinutes(2));
             try { await process.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException)
             {
                 if (!process.HasExited) process.Kill(entireProcessTree: true);
-                throw new TimeoutException("La conversión tardó más de dos minutos o fue cancelada.");
+                throw new TimeoutException(AppText.ConversionTimedOut);
             }
             var expected = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(source) + ".pdf");
             if (process.ExitCode != 0 || !File.Exists(expected))
-                throw new InvalidOperationException("LibreOffice no pudo convertir el documento. Comprueba que el DOCX no esté dañado o protegido.");
+                throw new InvalidOperationException(AppText.DocumentFailed);
             return MoveToAvailableName(expected, source, ".pdf");
         }
         finally
@@ -134,7 +134,7 @@ public static class ConversionService
             try { File.Move(temp, path); return path; }
             catch (IOException) when (File.Exists(path)) { }
         }
-        throw new IOException("No se encontró un nombre libre para el resultado.");
+        throw new IOException(AppText.NoAvailableName);
     }
 
     private static void TryDelete(string path)

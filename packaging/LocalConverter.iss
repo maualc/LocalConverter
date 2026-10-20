@@ -20,7 +20,14 @@ DisableProgramGroupPage=yes
 CloseApplications=yes
 
 [Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[CustomMessages]
+english.IntegratingExplorer=Integrating LocalConverter with File Explorer...
+spanish.IntegratingExplorer=Integrando LocalConverter con el Explorador...
+english.OpenApp=Open LocalConverter
+spanish.OpenApp=Abrir LocalConverter
 
 [Files]
 Source: "..\artifacts\stage\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Excludes: "engine\libreoffice\help\*"
@@ -29,8 +36,8 @@ Source: "..\artifacts\stage\*"; DestDir: "{app}"; Flags: recursesubdirs createal
 Name: "{autoprograms}\LocalConverter"; Filename: "{app}\LocalConverter.App.exe"
 
 [Run]
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\shell\LocalConverter.Shell.dll"""; Flags: runhidden waituntilterminated; Check: IsWindows10; StatusMsg: "Integrando LocalConverter con el Explorador..."
-Filename: "{app}\LocalConverter.App.exe"; Description: "Abrir LocalConverter"; Flags: nowait postinstall skipifsilent
+Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\shell\LocalConverter.Shell.dll"""; Flags: runhidden waituntilterminated; Check: IsWindows10; StatusMsg: "{cm:IntegratingExplorer}"
+Filename: "{app}\LocalConverter.App.exe"; Description: "{cm:OpenApp}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\shell\LocalConverter.Shell.dll"""; Flags: runhidden waituntilterminated; Check: IsWindows10; RunOnceId: "UnregisterWin10"

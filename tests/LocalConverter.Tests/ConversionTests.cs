@@ -13,7 +13,7 @@ public sealed class ConversionTests : IDisposable
     [Fact]
     public async Task WebpToJpgPreservesOriginalAndUsesWhiteForTransparency()
     {
-        var source = Path.Combine(_folder, "foto.webp");
+        var source = Path.Combine(_folder, "photo.webp");
         using (var image = new MagickImage(MagickColors.Transparent, 3, 3)) image.Write(source, MagickFormat.WebP);
         var original = File.ReadAllBytes(source);
 
@@ -30,14 +30,14 @@ public sealed class ConversionTests : IDisposable
     [Fact]
     public async Task ExistingDestinationGetsNumberedName()
     {
-        var source = Path.Combine(_folder, "imagen.png");
+        var source = Path.Combine(_folder, "image.png");
         using (var image = new MagickImage(MagickColors.Red, 2, 2)) image.Write(source, MagickFormat.Png);
-        File.WriteAllText(Path.Combine(_folder, "imagen.jpg"), "keep");
+        File.WriteAllText(Path.Combine(_folder, "image.jpg"), "keep");
 
         var result = await ConversionService.ConvertAsync(source, ImageOutput.Jpg);
 
-        Assert.Equal("imagen (1).jpg", Path.GetFileName(result));
-        Assert.Equal("keep", File.ReadAllText(Path.Combine(_folder, "imagen.jpg")));
+        Assert.Equal("image (1).jpg", Path.GetFileName(result));
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(_folder, "image.jpg")));
     }
 
     [Fact]
@@ -59,13 +59,13 @@ public sealed class ConversionTests : IDisposable
     public async Task DocxToPdfUsesPrivateEngineWhenProvided()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE"))) return;
-        var source = Path.Combine(_folder, "documento.docx");
+        var source = Path.Combine(_folder, "document.docx");
         using (var file = File.Create(source))
         using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
         {
             Write(zip, "[Content_Types].xml", """<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""");
             Write(zip, "_rels/.rels", """<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""");
-            Write(zip, "word/document.xml", """<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Prueba LocalConverter</w:t></w:r></w:p></w:body></w:document>""");
+            Write(zip, "word/document.xml", """<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>LocalConverter test</w:t></w:r></w:p></w:body></w:document>""");
         }
         var original = File.ReadAllBytes(source);
 

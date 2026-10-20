@@ -19,7 +19,8 @@ int wmain(int argc, wchar_t** argv)
     EXPCMDSTATE state = ECS_HIDDEN;
     if (FAILED(command->GetState(array, FALSE, &state)) || state != ECS_ENABLED) return 6;
     LPWSTR title = nullptr;
-    if (FAILED(command->GetTitle(array, &title)) || !title || std::wstring(title) != L"Convertir a…") return 7;
+    const wchar_t* expected = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH ? L"Convertir a…" : L"Convert to…";
+    if (FAILED(command->GetTitle(array, &title)) || !title || std::wstring(title) != expected) return 7;
     CoTaskMemFree(title);
     array->Release();
     item->Release();
