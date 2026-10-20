@@ -1,5 +1,5 @@
-# Interface at 0.8.0
+# Interface at 0.9.0
 
-PDF to DOCX in a visual fidelity mode or an approximately editable mode.
+Local Spanish/English OCR for scanned PDF pages and searchable PDFs.
 
 The interface follows native Windows controls and supports English and Spanish where available in this milestone.

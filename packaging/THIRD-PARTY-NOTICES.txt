@@ -12,6 +12,17 @@ PDFtoImage 5.4.0 — MIT License
 https://www.nuget.org/packages/PDFtoImage/5.4.0
 Copyright (c) David Sungaila.
 
+DocumentFormat.OpenXml 3.5.1 — MIT License
+https://www.nuget.org/packages/DocumentFormat.OpenXml/3.5.1
+Copyright (c) .NET Foundation and Contributors.
+
+TesseractOCR 5.5.2, bundling Tesseract 5.5.0 — Apache License 2.0
+https://www.nuget.org/packages/TesseractOCR/5.5.2
+https://github.com/tesseract-ocr/tesseract
+Spanish and English tessdata_fast models at revision 87416418657359cb625c412a48b6e1d6d41c29bd — Apache License 2.0.
+The model license is included at engine/tesseract/tessdata/LICENSE.
+Leptonica 1.85.0 — BSD-style license; https://github.com/DanBloomberg/leptonica
+
 bblanchon.PDFium.Win32 152.0.7961 — Apache License 2.0
 https://www.nuget.org/packages/bblanchon.PDFium.Win32/152.0.7961
 Copyright (c) Benoît Blanchon 2017–2025. Apache License 2.0:

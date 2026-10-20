@@ -12,6 +12,7 @@ if ($LASTEXITCODE -ne 0) { throw 'App publish failed.' }
 & (Join-Path $PSScriptRoot 'prepare-engine.ps1') -Stage $stage
 & (Join-Path $PSScriptRoot 'prepare-media-engine.ps1') -Stage $stage
 & (Join-Path $PSScriptRoot 'prepare-pdf-engine.ps1') -Stage $stage
+& (Join-Path $PSScriptRoot 'prepare-ocr-engine.ps1') -Stage $stage
 Copy-Item (Join-Path $root 'packaging\THIRD-PARTY-NOTICES.txt') $stage -Force
 $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 if (!(Test-Path $iscc)) { $iscc = 'C:\Program Files\Inno Setup 6\ISCC.exe' }

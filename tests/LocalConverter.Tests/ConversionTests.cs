@@ -8,6 +8,8 @@ using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
+using UglyToad.PdfPig;
+using PDFtoImage;
 
 namespace LocalConverter.Tests;
 
@@ -217,9 +219,48 @@ public sealed class ConversionTests : IDisposable
     [Fact]
     public async Task ScannedPdfWithoutTextIsRejected()
     {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_TESSERACT"))) return;
         var source = CreatePdf(withText: false);
         await Assert.ThrowsAsync<InvalidOperationException>(() => ConversionService.ConvertAsync(source, "txt"));
         Assert.False(File.Exists(Path.ChangeExtension(source, ".txt")));
+    }
+
+    [Fact]
+    public async Task OcrMakesScannedPdfSearchableAndPreservesDigitalPages()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_TESSERACT"))
+            || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_QPDF"))) return;
+        var digital = CreatePdf(withText: true);
+        var image = Path.Combine(_folder, "scan.png");
+        using (var input = File.OpenRead(digital))
+            Conversion.SavePng(image, input, page: 0, options: new RenderOptions(Dpi: 300));
+        var scanned = Path.Combine(_folder, "scanned.pdf");
+        await PdfOperationService.ExecuteAsync(new PdfJob(PdfAction.ImagesToPdf, [image], scanned));
+        var original = File.ReadAllBytes(scanned);
+        Assert.True(PdfOcrService.NeedsOcr(scanned));
+
+        var mixed = Path.Combine(_folder, "mixed.pdf");
+        await PdfOperationService.ExecuteAsync(new PdfJob(PdfAction.Merge, [digital, scanned], mixed));
+        var searchable = Path.Combine(_folder, "mixed-searchable.pdf");
+        await PdfOcrService.CreateSearchableAsync(mixed, searchable);
+
+        Assert.Equal(original, File.ReadAllBytes(scanned));
+        using var pdf = PdfDocument.Open(searchable);
+        Assert.Equal(3, pdf.NumberOfPages);
+        Assert.Contains("First page", pdf.GetPage(1).Text);
+        Assert.Contains("Second page", pdf.GetPage(2).Text);
+        Assert.Contains("First page", pdf.GetPage(3).Text, StringComparison.OrdinalIgnoreCase);
+        Assert.False(PdfOcrService.NeedsOcr(searchable));
+
+        var docxPath = await ConversionService.ConvertAsync(scanned, "docx");
+        using var editableDocx = WordprocessingDocument.Open(docxPath, false);
+        Assert.Contains("First page", editableDocx.MainDocumentPart!.Document.InnerText, StringComparison.OrdinalIgnoreCase);
+
+        var cancelled = Path.Combine(_folder, "cancelled.pdf");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PdfOcrService.CreateSearchableAsync(scanned, cancelled, cancellation.Token));
+        Assert.False(File.Exists(cancelled));
     }
 
     [Fact]

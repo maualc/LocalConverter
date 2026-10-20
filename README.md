@@ -1,6 +1,6 @@
-# LocalConverter 0.8.0
+# LocalConverter 0.9.0
 
-PDF to DOCX in a visual fidelity mode or an approximately editable mode.
+Local Spanish/English OCR for scanned PDF pages and searchable PDFs.
 
 This is a reconstructed source milestone in the new version history. The original development history and installers remain in a separate private repository. No installer is attached to this milestone.
 
