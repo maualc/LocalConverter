@@ -30,6 +30,8 @@ public sealed class PdfOperationTests : IDisposable
         Assert.Throws<ArgumentException>(() => PdfPageSelection.Parse("1,6", 5));
         Assert.Throws<ArgumentException>(() => PdfPageSelection.Parse("3-1", 5));
         Assert.Throws<ArgumentException>(() => PdfPageSelection.Parse("", 5));
+        Assert.Equal("1,3,5-8", PdfPageSelection.Format([8, 1, 7, 3, 5, 6, 5]));
+        Assert.Empty(PdfPageSelection.Format([]));
     }
 
     [Fact]
