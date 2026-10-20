@@ -1,6 +1,6 @@
-# LocalConverter 0.1.0
+# LocalConverter 0.2.0
 
-Offline image and document conversion, plus a File Explorer command.
+English and Spanish localization and background conversion from File Explorer.
 
 This is a reconstructed source milestone in the new version history. The original development history and installers remain in a separate private repository. No installer is attached to this milestone.
 

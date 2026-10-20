@@ -1,5 +1,5 @@
-# LocalConverter 0.1.0
+# LocalConverter 0.2.0
 
-Windows x64 offline file converter. Offline image and document conversion, plus a File Explorer command.
+Windows x64 offline file converter. English and Spanish localization and background conversion from File Explorer.
 
 Source milestone in the reconstructed version history. Input files are kept intact. The release notes describe the features available at this tag.
