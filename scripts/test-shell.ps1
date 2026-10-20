@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$dll = Join-Path $root 'artifacts\stage\shell\LocalConverter.Shell.0.9.0.dll'
+$dll = Join-Path $root 'artifacts\stage\shell\LocalConverter.Shell.0.9.1.dll'
 if (!(Test-Path $dll)) { throw 'Build the extension with scripts/build-shell.ps1 first.' }
 $vswhere = 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
 $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
