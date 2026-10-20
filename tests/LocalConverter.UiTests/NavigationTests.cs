@@ -30,7 +30,7 @@ public sealed class NavigationTests
                 Assert.NotNull(home.FindName("ConvertCard"));
                 Assert.NotNull(home.FindName("PdfCard"));
                 var panel = Assert.IsType<WrapPanel>(pdf.FindName("ToolsPanel"));
-                Assert.Equal(14, panel.Children.Count);
+                Assert.Equal(15, panel.Children.Count);
                 Assert.Equal(Visibility.Visible, ((FrameworkElement)pdf.FindName("CatalogHost")!).Visibility);
                 ((Button)panel.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.Equal(Visibility.Visible, ((FrameworkElement)pdf.FindName("WorkspaceHost")!).Visibility);
