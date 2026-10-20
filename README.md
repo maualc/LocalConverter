@@ -1,6 +1,6 @@
-# LocalConverter 0.5.0
+# LocalConverter 0.6.0
 
-Local video and audio conversion to MP3.
+Per-file progress and output choices, plus UI test coverage.
 
 This is a reconstructed source milestone in the new version history. The original development history and installers remain in a separate private repository. No installer is attached to this milestone.
 

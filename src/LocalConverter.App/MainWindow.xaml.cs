@@ -113,16 +113,27 @@ public partial class MainWindow : Window
                 Progress.Value++;
                 continue;
             }
+            item.ProgressPercent = 0;
+            item.IsProgressIndeterminate = true;
             item.State = FileState.Converting;
             item.Status = AppText.Converting;
             try
             {
-                var result = await ConversionService.ConvertAsync(item.Path, selectedTarget);
+                var fileProgress = new Progress<double>(fraction =>
+                {
+                    if (item.State != FileState.Converting) return;
+                    item.IsProgressIndeterminate = false;
+                    item.ProgressPercent = Math.Clamp(fraction * 100, 0, 99);
+                });
+                var result = await ConversionService.ConvertAsync(item.Path, selectedTarget, progress: fileProgress);
+                item.IsProgressIndeterminate = false;
+                item.ProgressPercent = 100;
                 item.State = FileState.Done;
                 item.Status = string.Format(AppText.Done, System.IO.Path.GetFileName(result));
             }
             catch (Exception ex)
             {
+                item.IsProgressIndeterminate = false;
                 item.State = FileState.Error;
                 item.Status = string.Format(AppText.Error, ExplorerConversionService.FriendlyError(ex));
             }
@@ -140,10 +151,33 @@ public enum FileState { Pending, Converting, Done, Skipped, Error }
 public sealed class FileEntry(string path) : INotifyPropertyChanged
 {
     private string _status = AppText.Pending;
+    private FileState _state = FileState.Pending;
+    private double _progressPercent;
+    private bool _isProgressIndeterminate;
     public string Path { get; } = path;
     public string Name => System.IO.Path.GetFileName(Path);
     public string TypeLabel => ConversionService.Classify(Path) is InputKind.Document or InputKind.Pdf or InputKind.Media ? System.IO.Path.GetExtension(Path)[1..].ToUpperInvariant() : AppText.Image;
-    public FileState State { get; set; } = FileState.Pending;
+    public FileState State
+    {
+        get => _state;
+        set
+        {
+            if (_state == value) return;
+            _state = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProgressVisibility)));
+        }
+    }
+    public Visibility ProgressVisibility => State is FileState.Converting or FileState.Done ? Visibility.Visible : Visibility.Collapsed;
+    public double ProgressPercent
+    {
+        get => _progressPercent;
+        set { _progressPercent = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProgressPercent))); }
+    }
+    public bool IsProgressIndeterminate
+    {
+        get => _isProgressIndeterminate;
+        set { _isProgressIndeterminate = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsProgressIndeterminate))); }
+    }
     public string Status
     {
         get => _status;

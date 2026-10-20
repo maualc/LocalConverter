@@ -207,12 +207,14 @@ public sealed class ConversionTests : IDisposable
         Assert.Equal(InputKind.Media, ConversionCatalog.Classify(source));
         Assert.True(ConversionCatalog.CanConvert(source, "mp3"));
         Assert.False(ConversionCatalog.CanConvert(source, "png"));
-        var output = await ConversionService.ConvertAsync(source, "mp3");
+        var progress = new ProgressRecorder();
+        var output = await ConversionService.ConvertAsync(source, "mp3", progress: progress);
 
         Assert.Equal("video with spaces (1).mp3", Path.GetFileName(output));
         Assert.Equal("keep", File.ReadAllText(existing));
         Assert.Equal(original, File.ReadAllBytes(source));
         Assert.True(new FileInfo(output).Length > 0);
+        Assert.Contains(progress.Values, value => value > 0 && value <= 0.99);
         var probe = RunMediaTool(Path.Combine(Path.GetDirectoryName(Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG"))!, "ffprobe.exe"),
             "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", output);
         Assert.Contains("mp3", probe);
@@ -294,6 +296,12 @@ public sealed class ConversionTests : IDisposable
         process.WaitForExit();
         Assert.True(process.ExitCode == 0, standardError);
         return standardOutput;
+    }
+
+    private sealed class ProgressRecorder : IProgress<double>
+    {
+        public List<double> Values { get; } = [];
+        public void Report(double value) => Values.Add(value);
     }
 
     private string CreatePdf(bool withText)

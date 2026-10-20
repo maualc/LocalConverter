@@ -79,12 +79,24 @@
             <Grid>
                 <DataGrid x:Name="FilesGrid" ItemsSource="{Binding Files}" AutoGenerateColumns="False"
                           IsReadOnly="True" SelectionMode="Extended" GridLinesVisibility="None"
-                          HeadersVisibility="Column" RowHeight="48" Background="Transparent" BorderThickness="0" AlternatingRowBackground="#F8FAFA"
+                          HeadersVisibility="Column" RowHeight="52" Background="Transparent" BorderThickness="0" AlternatingRowBackground="#F8FAFA"
                           CanUserAddRows="False" AlternationCount="2">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="{x:Static text:AppText.FileColumn}" Binding="{Binding Name}" Width="2*"/>
                         <DataGridTextColumn Header="{x:Static text:AppText.TypeColumn}" Binding="{Binding TypeLabel}" Width="90"/>
                         <DataGridTextColumn Header="{x:Static text:AppText.StatusColumn}" Binding="{Binding Status}" Width="2*"/>
+                        <DataGridTemplateColumn Header="{x:Static text:AppText.ProgressColumn}" Width="150">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ProgressBar Height="9" Margin="10,0" Minimum="0" Maximum="100"
+                                                 Value="{Binding ProgressPercent}"
+                                                 IsIndeterminate="{Binding IsProgressIndeterminate}"
+                                                 Visibility="{Binding ProgressVisibility}"
+                                                 Foreground="{StaticResource Accent}" Background="#E8EFF0"
+                                                 VerticalAlignment="Center"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
                 <TextBlock x:Name="EmptyHint" Text="{x:Static text:AppText.EmptyHint}"

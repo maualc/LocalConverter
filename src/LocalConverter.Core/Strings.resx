@@ -12,6 +12,7 @@
   <data name="FileColumn" xml:space="preserve"><value>File</value></data>
   <data name="TypeColumn" xml:space="preserve"><value>Type</value></data>
   <data name="StatusColumn" xml:space="preserve"><value>Status</value></data>
+  <data name="ProgressColumn" xml:space="preserve"><value>Progress</value></data>
   <data name="EmptyHint" xml:space="preserve"><value>No files yet. Add or drag them here.</value></data>
   <data name="Images" xml:space="preserve"><value>Images</value></data>
   <data name="Media" xml:space="preserve"><value>Video</value></data>

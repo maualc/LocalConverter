@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.Globalization;
 using ImageMagick;
 using System.Text;
+using System.Text.Json;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
@@ -30,7 +32,7 @@ public static class ConversionService
     public static Task<string> ConvertAsync(string source, ImageOutput output, CancellationToken cancellationToken = default) =>
         ConvertAsync(source, output.ToString().ToLowerInvariant(), cancellationToken);
 
-    public static async Task<string> ConvertAsync(string source, string target, CancellationToken cancellationToken = default)
+    public static async Task<string> ConvertAsync(string source, string target, CancellationToken cancellationToken = default, IProgress<double>? progress = null)
     {
         if (!File.Exists(source)) throw new FileNotFoundException(AppText.FileNotFound, source);
         if (Classify(source) == InputKind.Image &&
@@ -42,7 +44,7 @@ public static class ConversionService
             InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true)), cancellationToken),
             InputKind.Document => await ConvertDocumentAsync(source, target.ToLowerInvariant(), cancellationToken),
             InputKind.Pdf => await ConvertPdfAsync(source, target.ToLowerInvariant(), cancellationToken),
-            InputKind.Media => await ConvertMediaAsync(source, cancellationToken),
+            InputKind.Media => await ConvertMediaAsync(source, cancellationToken, progress),
             _ => throw new NotSupportedException(AppText.UnsupportedFormat)
         };
     }
@@ -77,7 +79,7 @@ public static class ConversionService
         }
     }
 
-    private static async Task<string> ConvertMediaAsync(string source, CancellationToken cancellationToken)
+    private static async Task<string> ConvertMediaAsync(string source, CancellationToken cancellationToken, IProgress<double>? progress)
     {
         var ffmpeg = Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG");
         if (string.IsNullOrWhiteSpace(ffmpeg))
@@ -87,18 +89,30 @@ public static class ConversionService
         if (!File.Exists(ffprobe)) throw new FileNotFoundException(AppText.MediaEngineMissing, ffprobe);
 
         var probe = await RunMediaToolAsync(ffprobe,
-            ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0", source],
+            ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index:format=duration", "-of", "json", source],
             cancellationToken);
         if (probe.ExitCode != 0) throw new InvalidOperationException(AppText.MediaFailed);
-        if (string.IsNullOrWhiteSpace(probe.StandardOutput)) throw new InvalidOperationException(AppText.MediaNoAudio);
+        using var probeJson = JsonDocument.Parse(probe.StandardOutput);
+        if (!probeJson.RootElement.TryGetProperty("streams", out var streams) || streams.GetArrayLength() == 0)
+            throw new InvalidOperationException(AppText.MediaNoAudio);
+        double duration = 0;
+        if (probeJson.RootElement.TryGetProperty("format", out var format)
+            && format.TryGetProperty("duration", out var durationText))
+            double.TryParse(durationText.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out duration);
 
         var temp = TemporarySibling(source, ".mp3");
         try
         {
             var result = await RunMediaToolAsync(ffmpeg,
                 ["-hide_banner", "-nostdin", "-loglevel", "error", "-i", source,
-                 "-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-q:a", "2", "-y", temp],
-                cancellationToken);
+                 "-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-q:a", "2", "-progress", "pipe:1", "-nostats", "-y", temp],
+                cancellationToken,
+                line =>
+                {
+                    if (duration > 0 && line.StartsWith("out_time_us=", StringComparison.Ordinal)
+                        && long.TryParse(line.AsSpan("out_time_us=".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var microseconds))
+                        progress?.Report(Math.Clamp(microseconds / (duration * 1_000_000), 0, 0.99));
+                });
             if (result.ExitCode != 0 || !File.Exists(temp) || new FileInfo(temp).Length == 0)
                 throw new InvalidOperationException(AppText.MediaFailed);
             return MoveToAvailableName(temp, source, ".mp3");
@@ -107,7 +121,7 @@ public static class ConversionService
     }
 
     private static async Task<(int ExitCode, string StandardOutput, string StandardError)> RunMediaToolAsync(
-        string executable, string[] arguments, CancellationToken cancellationToken)
+        string executable, string[] arguments, CancellationToken cancellationToken, Action<string>? onOutputLine = null)
     {
         var info = new ProcessStartInfo(executable)
         {
@@ -119,7 +133,9 @@ public static class ConversionService
         };
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
         using var process = Process.Start(info) ?? throw new InvalidOperationException(AppText.MediaFailed);
-        var standardOutput = process.StandardOutput.ReadToEndAsync();
+        var standardOutput = onOutputLine is null
+            ? process.StandardOutput.ReadToEndAsync()
+            : ReadMediaProgressAsync(process.StandardOutput, onOutputLine);
         var standardError = process.StandardError.ReadToEndAsync();
         try { await process.WaitForExitAsync(cancellationToken); }
         catch (OperationCanceledException)
@@ -128,6 +144,12 @@ public static class ConversionService
             throw;
         }
         return (process.ExitCode, await standardOutput, await standardError);
+    }
+
+    private static async Task<string> ReadMediaProgressAsync(StreamReader reader, Action<string> onLine)
+    {
+        while (await reader.ReadLineAsync() is { } line) onLine(line);
+        return string.Empty;
     }
 
     private static string ConvertImage(string source, ImageOutput output)
