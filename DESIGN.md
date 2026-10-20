@@ -1,5 +1,5 @@
-# Interface at 0.3.0
+# Interface at 0.4.0
 
-More image and document formats, with a shared conversion route catalog.
+PDF text extraction and safer Explorer integration upgrades.
 
 The interface follows native Windows controls and supports English and Spanish where available in this milestone.

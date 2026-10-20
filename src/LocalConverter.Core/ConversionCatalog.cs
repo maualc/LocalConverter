@@ -7,6 +7,7 @@ public static class ConversionCatalog
     private sealed record Route(InputKind Kind, string[] Targets);
     private static readonly IReadOnlyDictionary<string, Route> Routes = Load();
     public static IReadOnlyList<string> ImageTargets { get; } = ["jpg", "png", "webp", "bmp", "tiff", "avif"];
+    public static IReadOnlyList<string> DocumentTargets { get; } = ["pdf", "docx", "odt", "rtf", "txt"];
     public static IReadOnlyList<string> SupportedExtensions { get; } = Routes.Keys.ToArray();
     public static string FileDialogFilter => string.Join(';', SupportedExtensions.Select(extension => "*" + extension));
 
@@ -29,7 +30,7 @@ public static class ConversionCatalog
             var parts = line.Split('|');
             if (parts.Length != 3 || !parts[0].StartsWith('.') || parts[0] != parts[0].ToLowerInvariant())
                 throw new InvalidDataException("Invalid conversion catalog entry: " + line);
-            var kind = parts[1] switch { "image" => InputKind.Image, "document" => InputKind.Document, _ => InputKind.Unsupported };
+            var kind = parts[1] switch { "image" => InputKind.Image, "document" => InputKind.Document, "pdf" => InputKind.Pdf, _ => InputKind.Unsupported };
             var targets = parts[2].Split(',', StringSplitOptions.RemoveEmptyEntries);
             if (kind == InputKind.Unsupported || targets.Length == 0 || !routes.TryAdd(parts[0], new Route(kind, targets)))
                 throw new InvalidDataException("Invalid conversion catalog entry: " + line);

@@ -8,7 +8,6 @@ public static class AppText
     private static string Get(string name) => Resources.GetString(name) ?? name;
 
     public static string Subtitle => Get(nameof(Subtitle));
-    public static string LocalBadge => Get(nameof(LocalBadge));
     public static string AddFiles => Get(nameof(AddFiles));
     public static string RemoveSelected => Get(nameof(RemoveSelected));
     public static string ClearList => Get(nameof(ClearList));
@@ -21,6 +20,7 @@ public static class AppText
     public static string ConvertTo => Get(nameof(ConvertTo));
     public static string TransparencyHint => Get(nameof(TransparencyHint));
     public static string SameFormatHint => Get(nameof(SameFormatHint));
+    public static string PdfTextHint => Get(nameof(PdfTextHint));
     public static string Documents => Get(nameof(Documents));
     public static string OutputHint => Get(nameof(OutputHint));
     public static string ConvertFiles => Get(nameof(ConvertFiles));
@@ -30,6 +30,7 @@ public static class AppText
     public static string Pending => Get(nameof(Pending));
     public static string Converting => Get(nameof(Converting));
     public static string SkippedSameFormat => Get(nameof(SkippedSameFormat));
+    public static string SkippedUnavailable => Get(nameof(SkippedUnavailable));
     public static string Done => Get(nameof(Done));
     public static string Error => Get(nameof(Error));
     public static string SelectionReadFailed => Get(nameof(SelectionReadFailed));
@@ -46,6 +47,7 @@ public static class AppText
     public static string ConversionTimedOut => Get(nameof(ConversionTimedOut));
     public static string DocumentFailed => Get(nameof(DocumentFailed));
     public static string NoAvailableName => Get(nameof(NoAvailableName));
+    public static string PdfHasNoText => Get(nameof(PdfHasNoText));
 
     public static string FileCount(int count) => string.Format(Get(count == 1 ? "FileCountOne" : "FileCountMany"), count);
     public static string Finished(int converted, int skipped, int errors) =>

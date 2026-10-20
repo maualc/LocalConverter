@@ -1,6 +1,6 @@
-# LocalConverter 0.3.0
+# LocalConverter 0.4.0
 
-More image and document formats, with a shared conversion route catalog.
+PDF text extraction and safer Explorer integration upgrades.
 
 This is a reconstructed source milestone in the new version history. The original development history and installers remain in a separate private repository. No installer is attached to this milestone.
 

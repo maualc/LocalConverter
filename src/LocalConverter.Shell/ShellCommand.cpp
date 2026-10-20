@@ -24,7 +24,7 @@ static bool spanishUi() { return PRIMARYLANGID(GetUserDefaultUILanguage()) == LA
 static const wchar_t* commandTitle() { return spanishUi() ? L"Convertir a" : L"Convert to"; }
 static const wchar_t* commandTip() { return spanishUi() ? L"Convertir archivos con LocalConverter" : L"Convert files with LocalConverter"; }
 
-enum class Target { Jpg, Png, Webp, Bmp, Tiff, Avif, Pdf };
+enum class Target { Jpg, Png, Webp, Bmp, Tiff, Avif, Pdf, Docx, Odt, Rtf, Txt };
 
 static const wchar_t* targetTitle(Target target)
 {
@@ -36,7 +36,11 @@ static const wchar_t* targetTitle(Target target)
     case Target::Bmp: return L"BMP";
     case Target::Tiff: return L"TIFF";
     case Target::Avif: return L"AVIF";
-    default: return L"PDF";
+    case Target::Pdf: return L"PDF";
+    case Target::Docx: return L"DOCX";
+    case Target::Odt: return L"ODT";
+    case Target::Rtf: return L"RTF";
+    default: return L"TXT";
     }
 }
 
@@ -50,7 +54,11 @@ static const wchar_t* targetArgument(Target target)
     case Target::Bmp: return L"bmp";
     case Target::Tiff: return L"tiff";
     case Target::Avif: return L"avif";
-    default: return L"pdf";
+    case Target::Pdf: return L"pdf";
+    case Target::Docx: return L"docx";
+    case Target::Odt: return L"odt";
+    case Target::Rtf: return L"rtf";
+    default: return L"txt";
     }
 }
 
@@ -327,7 +335,7 @@ public:
     {
         if (!commands) return E_POINTER;
         std::vector<Target> targets;
-        for (auto target : { Target::Jpg, Target::Png, Target::Webp, Target::Bmp, Target::Tiff, Target::Avif, Target::Pdf })
+        for (auto target : { Target::Jpg, Target::Png, Target::Webp, Target::Bmp, Target::Tiff, Target::Avif, Target::Pdf, Target::Docx, Target::Odt, Target::Rtf, Target::Txt })
             if (currentPaths.empty() || !forTarget(currentPaths, target).empty()) targets.push_back(target);
         *commands = new SubCommandEnumerator(std::move(targets), currentPaths);
         return S_OK;

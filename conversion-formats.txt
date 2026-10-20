@@ -9,10 +9,12 @@
 .tif|image|jpg,png,webp,bmp,avif
 .tiff|image|jpg,png,webp,bmp,avif
 .avif|image|jpg,png,webp,bmp,tiff
-.docx|document|pdf
-.odt|document|pdf
-.rtf|document|pdf
-.doc|document|pdf
+.docx|document|pdf,odt,rtf,txt
+.odt|document|pdf,docx,rtf,txt
+.rtf|document|pdf,docx,odt,txt
+.doc|document|pdf,docx,odt,rtf,txt
+.txt|document|pdf,docx,odt,rtf
+.pdf|pdf|txt,docx,odt,rtf
 .pptx|document|pdf
 .odp|document|pdf
 .xlsx|document|pdf

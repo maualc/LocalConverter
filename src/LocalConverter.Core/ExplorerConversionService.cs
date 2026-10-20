@@ -10,7 +10,7 @@ public static class ExplorerConversionService
     public static async Task<ExplorerConversionResult> ConvertAsync(string selectionFile, string target)
     {
         target = target.ToLowerInvariant();
-        if (target is not ("jpg" or "png" or "webp" or "bmp" or "tiff" or "avif" or "pdf"))
+        if (target is not ("jpg" or "png" or "webp" or "bmp" or "tiff" or "avif" or "pdf" or "docx" or "odt" or "rtf" or "txt"))
             throw new ArgumentException("Invalid conversion target.", nameof(target));
         var paths = JsonSerializer.Deserialize<string[]>(await File.ReadAllTextAsync(selectionFile)) ?? [];
         var failures = new List<ConversionFailure>();

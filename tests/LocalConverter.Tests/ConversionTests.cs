@@ -1,6 +1,10 @@
 using ImageMagick;
 using LocalConverter.Core;
 using System.IO.Compression;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Fonts.Standard14Fonts;
+using UglyToad.PdfPig.Writer;
 
 namespace LocalConverter.Tests;
 
@@ -156,6 +160,50 @@ public sealed class ConversionTests : IDisposable
 
         Assert.Equal(original, File.ReadAllBytes(source));
         Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(result), 0, 4));
+
+        foreach (var target in new[] { "txt", "odt", "rtf" })
+        {
+            var converted = await ConversionService.ConvertAsync(source, target);
+            Assert.True(new FileInfo(converted).Length > 0);
+            if (target == "txt") Assert.Contains("LocalConverter test", File.ReadAllText(converted));
+        }
+    }
+
+    [Fact]
+    public async Task PdfTextBecomesTxtAndEditableDocument()
+    {
+        var source = CreatePdf(withText: true);
+        var original = File.ReadAllBytes(source);
+        var txt = await ConversionService.ConvertAsync(source, "txt");
+        Assert.Contains("First page", File.ReadAllText(txt));
+        Assert.Contains("Second page", File.ReadAllText(txt));
+        Assert.Equal(original, File.ReadAllBytes(source));
+
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE"))) return;
+        var docx = await ConversionService.ConvertAsync(source, "docx");
+        Assert.True(new FileInfo(docx).Length > 0);
+        Assert.Equal(original, File.ReadAllBytes(source));
+    }
+
+    [Fact]
+    public async Task ScannedPdfWithoutTextIsRejected()
+    {
+        var source = CreatePdf(withText: false);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ConversionService.ConvertAsync(source, "txt"));
+        Assert.False(File.Exists(Path.ChangeExtension(source, ".txt")));
+    }
+
+    private string CreatePdf(bool withText)
+    {
+        var source = Path.Combine(_folder, withText ? "text.pdf" : "scan.pdf");
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var first = builder.AddPage(PageSize.A4);
+        if (withText) first.AddText("First page", 12, new PdfPoint(25, 700), font);
+        var second = builder.AddPage(PageSize.A4);
+        if (withText) second.AddText("Second page", 12, new PdfPoint(25, 700), font);
+        File.WriteAllBytes(source, builder.Build());
+        return source;
     }
 
     private static void Write(ZipArchive zip, string path, string content)

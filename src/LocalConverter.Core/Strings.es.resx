@@ -5,7 +5,6 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="Subtitle" xml:space="preserve"><value>Convierte tus archivos aquí, sin subirlos a Internet.</value></data>
-  <data name="LocalBadge" xml:space="preserve"><value>100 % local</value></data>
   <data name="AddFiles" xml:space="preserve"><value>Añadir archivos</value></data>
   <data name="RemoveSelected" xml:space="preserve"><value>Quitar seleccionados</value></data>
   <data name="ClearList" xml:space="preserve"><value>Vaciar lista</value></data>
@@ -18,6 +17,7 @@
   <data name="ConvertTo" xml:space="preserve"><value>Convertir a</value></data>
   <data name="TransparencyHint" xml:space="preserve"><value>La transparencia pasa a fondo blanco en JPG.</value></data>
   <data name="SameFormatHint" xml:space="preserve"><value>Las imágenes que ya tienen ese formato se omiten.</value></data>
+  <data name="PdfTextHint" xml:space="preserve"><value>La conversión de PDF extrae el texto seleccionable; no conserva el diseño de página.</value></data>
   <data name="Documents" xml:space="preserve"><value>Documentos</value></data>
   <data name="OutputHint" xml:space="preserve"><value>Los resultados se guardan junto al original.</value></data>
   <data name="ConvertFiles" xml:space="preserve"><value>Convertir archivos</value></data>
@@ -27,6 +27,7 @@
   <data name="Pending" xml:space="preserve"><value>Pendiente</value></data>
   <data name="Converting" xml:space="preserve"><value>Convirtiendo…</value></data>
   <data name="SkippedSameFormat" xml:space="preserve"><value>Omitido: ya tiene ese formato</value></data>
+  <data name="SkippedUnavailable" xml:space="preserve"><value>Omitido: este archivo no admite el formato de salida elegido</value></data>
   <data name="Done" xml:space="preserve"><value>Hecho: {0}</value></data>
   <data name="Error" xml:space="preserve"><value>Error: {0}</value></data>
   <data name="SelectionReadFailed" xml:space="preserve"><value>No se pudieron leer los archivos seleccionados.</value></data>
@@ -43,6 +44,7 @@
   <data name="ConversionTimedOut" xml:space="preserve"><value>La conversión tardó más de dos minutos o fue cancelada.</value></data>
   <data name="DocumentFailed" xml:space="preserve"><value>LibreOffice no pudo convertir el documento. Comprueba que no esté dañado o protegido.</value></data>
   <data name="NoAvailableName" xml:space="preserve"><value>No se encontró un nombre libre para el resultado.</value></data>
+  <data name="PdfHasNoText" xml:space="preserve"><value>Este PDF no tiene texto seleccionable. Las páginas escaneadas necesitan OCR antes de convertirse.</value></data>
   <data name="FileCountOne" xml:space="preserve"><value>{0} archivo</value></data>
   <data name="FileCountMany" xml:space="preserve"><value>{0} archivos</value></data>
   <data name="Finished" xml:space="preserve"><value>Terminado: {0} convertidos, {1} omitidos, {2} errores</value></data>

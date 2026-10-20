@@ -1,9 +1,12 @@
 using System.Diagnostics;
 using ImageMagick;
+using System.Text;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace LocalConverter.Core;
 
-public enum InputKind { Unsupported, Image, Document }
+public enum InputKind { Unsupported, Image, Document, Pdf }
 public enum ImageOutput { Jpg, Png, Webp, Bmp, Tiff, Avif }
 
 public static class ConversionService
@@ -37,9 +40,40 @@ public static class ConversionService
         return Classify(source) switch
         {
             InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true)), cancellationToken),
-            InputKind.Document => await ConvertDocumentAsync(source, cancellationToken),
+            InputKind.Document => await ConvertDocumentAsync(source, target.ToLowerInvariant(), cancellationToken),
+            InputKind.Pdf => await ConvertPdfAsync(source, target.ToLowerInvariant(), cancellationToken),
             _ => throw new NotSupportedException(AppText.UnsupportedFormat)
         };
+    }
+
+    private static async Task<string> ConvertPdfAsync(string source, string target, CancellationToken cancellationToken)
+    {
+        var jobDir = Path.Combine(Path.GetTempPath(), "LocalConverter", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(jobDir);
+        try
+        {
+            var textPath = Path.Combine(jobDir, Path.GetFileNameWithoutExtension(source) + ".txt");
+            var text = new StringBuilder();
+            await Task.Run(() =>
+            {
+                using var pdf = PdfDocument.Open(source);
+                foreach (var page in pdf.GetPages())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var pageText = ContentOrderTextExtractor.GetText(page).Trim();
+                    if (pageText.Length > 0) text.AppendLine(pageText).AppendLine();
+                }
+            }, cancellationToken);
+            if (text.Length == 0) throw new InvalidOperationException(AppText.PdfHasNoText);
+            await File.WriteAllTextAsync(textPath, text.ToString().TrimEnd() + Environment.NewLine, new UTF8Encoding(false), cancellationToken);
+            if (target == "txt") return MoveToAvailableName(textPath, source, ".txt");
+            var converted = await ConvertDocumentAsync(textPath, target, cancellationToken);
+            return MoveToAvailableName(converted, source, "." + target);
+        }
+        finally
+        {
+            try { Directory.Delete(jobDir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     private static string ConvertImage(string source, ImageOutput output)
@@ -79,7 +113,7 @@ public static class ConversionService
         finally { TryDelete(temp); }
     }
 
-    private static async Task<string> ConvertDocumentAsync(string source, CancellationToken cancellationToken)
+    private static async Task<string> ConvertDocumentAsync(string source, string target, CancellationToken cancellationToken)
     {
         var engineRoot = Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE");
         var exe = !string.IsNullOrWhiteSpace(engineRoot)
@@ -108,13 +142,22 @@ public static class ConversionService
                 WorkingDirectory = Path.GetDirectoryName(exe)!
             };
             info.ArgumentList.Add("-env:UserInstallation=" + new Uri(profileDir + Path.DirectorySeparatorChar).AbsoluteUri);
-            var filter = Path.GetExtension(source).ToLowerInvariant() switch
+            var pdfFilter = Path.GetExtension(source).ToLowerInvariant() switch
             {
                 ".pptx" or ".odp" => "impress_pdf_Export",
                 ".xlsx" or ".ods" => "calc_pdf_Export",
                 _ => "writer_pdf_Export"
             };
-            foreach (var arg in new[] { "--headless", "--nologo", "--nodefault", "--norestore", "--convert-to", "pdf:" + filter, "--outdir", outputDir, source })
+            var export = target switch
+            {
+                "pdf" => "pdf:" + pdfFilter,
+                "docx" => "docx:Office Open XML Text",
+                "odt" => "odt:writer8",
+                "rtf" => "rtf:Rich Text Format",
+                "txt" => "txt:Text (encoded):UTF8",
+                _ => throw new NotSupportedException(AppText.UnsupportedFormat)
+            };
+            foreach (var arg in new[] { "--headless", "--nologo", "--nodefault", "--norestore", "--convert-to", export, "--outdir", outputDir, source })
                 info.ArgumentList.Add(arg);
             using var process = Process.Start(info) ?? throw new InvalidOperationException(AppText.EngineStartFailed);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -125,10 +168,11 @@ public static class ConversionService
                 if (!process.HasExited) process.Kill(entireProcessTree: true);
                 throw new TimeoutException(AppText.ConversionTimedOut);
             }
-            var expected = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(source) + ".pdf");
+            var extension = "." + target;
+            var expected = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(source) + extension);
             if (process.ExitCode != 0 || !File.Exists(expected))
                 throw new InvalidOperationException(AppText.DocumentFailed);
-            return MoveToAvailableName(expected, source, ".pdf");
+            return MoveToAvailableName(expected, source, extension);
         }
         finally
         {

@@ -19,9 +19,8 @@ public partial class MainWindow : Window
         DataContext = this;
         ImageFormat.ItemsSource = ConversionCatalog.ImageTargets.Select(target => target.ToUpperInvariant()).ToArray();
         ImageFormat.SelectedIndex = 0;
-        DocumentFormats.Text = string.Join(", ", ConversionCatalog.SupportedExtensions
-            .Where(extension => ConversionCatalog.Classify("file" + extension) == InputKind.Document)
-            .Select(extension => extension[1..].ToUpperInvariant())) + " → PDF";
+        DocumentFormat.ItemsSource = ConversionCatalog.DocumentTargets.Select(target => target.ToUpperInvariant()).ToArray();
+        DocumentFormat.SelectedIndex = 0;
         Files.CollectionChanged += (_, _) => UpdateSummary();
         Loaded += (_, _) => LoadStartupSelection();
         UpdateSummary();
@@ -88,17 +87,21 @@ public partial class MainWindow : Window
         _busy = true;
         UpdateSummary();
         var target = ((string)ImageFormat.SelectedItem).ToLowerInvariant();
+        var documentTarget = ((string)DocumentFormat.SelectedItem).ToLowerInvariant();
         var files = Files.ToArray();
         Progress.Maximum = files.Length;
         Progress.Value = 0;
         foreach (var item in files)
         {
             var kind = ConversionService.Classify(item.Path);
-            var selectedTarget = kind == InputKind.Document ? "pdf" : target;
+            var selectedTarget = kind is InputKind.Document or InputKind.Pdf ? documentTarget : target;
             if (!ConversionCatalog.CanConvert(item.Path, selectedTarget))
             {
                 item.State = FileState.Skipped;
-                item.Status = AppText.SkippedSameFormat;
+                var sameFormat = System.IO.Path.GetExtension(item.Path).TrimStart('.').Equals(selectedTarget, StringComparison.OrdinalIgnoreCase)
+                    || kind == InputKind.Image && selectedTarget == "jpg" && System.IO.Path.GetExtension(item.Path).Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
+                    || kind == InputKind.Image && selectedTarget == "tiff" && System.IO.Path.GetExtension(item.Path).Equals(".tif", StringComparison.OrdinalIgnoreCase);
+                item.Status = sameFormat ? AppText.SkippedSameFormat : AppText.SkippedUnavailable;
                 Progress.Value++;
                 continue;
             }
@@ -131,7 +134,7 @@ public sealed class FileEntry(string path) : INotifyPropertyChanged
     private string _status = AppText.Pending;
     public string Path { get; } = path;
     public string Name => System.IO.Path.GetFileName(Path);
-    public string TypeLabel => ConversionService.Classify(Path) == InputKind.Document ? System.IO.Path.GetExtension(Path)[1..].ToUpperInvariant() : AppText.Image;
+    public string TypeLabel => ConversionService.Classify(Path) is InputKind.Document or InputKind.Pdf ? System.IO.Path.GetExtension(Path)[1..].ToUpperInvariant() : AppText.Image;
     public FileState State { get; set; } = FileState.Pending;
     public string Status
     {
