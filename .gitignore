@@ -9,4 +9,5 @@ artifacts/
 *.user
 .impeccable/
 
+# ChatGPT Sites are deployed separately from the LocalConverter repository.
 sites/

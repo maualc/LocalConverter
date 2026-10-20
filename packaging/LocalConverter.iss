@@ -30,7 +30,7 @@ english.OpenApp=Open LocalConverter
 spanish.OpenApp=Abrir LocalConverter
 
 [Files]
-Source: "..\artifacts\stage\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Excludes: "engine\libreoffice\help\*,shell\LocalConverter.Shell.dll,shell\LocalConverter.Shell.1.2.0.dll,shell\LocalConverter.Shell.1.3.0.dll,shell\LocalConverter.Shell.1.3.1.dll,shell\LocalConverter.Shell.1.3.2.dll,shell\LocalConverter.Shell.1.3.3.dll"
+Source: "..\artifacts\stage\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Excludes: "*.pdb,engine\libreoffice\help\*,engine\libreoffice\share\extensions\dict-*\*,engine\libreoffice\share\readme\*,shell\LocalConverter.Shell.dll,shell\LocalConverter.Shell.1.2.0.dll,shell\LocalConverter.Shell.1.3.0.dll,shell\LocalConverter.Shell.1.3.1.dll,shell\LocalConverter.Shell.1.3.2.dll,shell\LocalConverter.Shell.1.3.3.dll,shell\LocalConverter.Shell.1.3.4.dll"
 
 [Icons]
 Name: "{autoprograms}\LocalConverter"; Filename: "{app}\LocalConverter.App.exe"
