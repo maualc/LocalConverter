@@ -31,6 +31,8 @@
   <data name="Error" xml:space="preserve"><value>Error: {0}</value></data>
   <data name="SelectionReadFailed" xml:space="preserve"><value>No se pudieron leer los archivos seleccionados.</value></data>
   <data name="ConversionFailed" xml:space="preserve"><value>No se pudo convertir este archivo. Comprueba que sea válido y que tengas permiso para guardar junto a él.</value></data>
+  <data name="BatchErrors" xml:space="preserve"><value>No se pudieron convertir algunos archivos:</value></data>
+  <data name="MoreErrors" xml:space="preserve"><value>Y {0} errores más.</value></data>
   <data name="FileNotFound" xml:space="preserve"><value>No se encuentra el archivo.</value></data>
   <data name="UnsupportedFormat" xml:space="preserve"><value>Formato no compatible.</value></data>
   <data name="AlreadySameFormat" xml:space="preserve"><value>El archivo ya tiene ese formato. Elige otro.</value></data>

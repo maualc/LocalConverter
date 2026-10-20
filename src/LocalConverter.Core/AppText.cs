@@ -34,6 +34,8 @@ public static class AppText
     public static string Error => Get(nameof(Error));
     public static string SelectionReadFailed => Get(nameof(SelectionReadFailed));
     public static string ConversionFailed => Get(nameof(ConversionFailed));
+    public static string BatchErrors => Get(nameof(BatchErrors));
+    public static string MoreErrors => Get(nameof(MoreErrors));
     public static string FileNotFound => Get(nameof(FileNotFound));
     public static string UnsupportedFormat => Get(nameof(UnsupportedFormat));
     public static string AlreadySameFormat => Get(nameof(AlreadySameFormat));

@@ -18,36 +18,20 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = this;
         Files.CollectionChanged += (_, _) => UpdateSummary();
-        Loaded += async (_, _) => { if (LoadStartupSelection()) await ConvertFilesAsync(); };
+        Loaded += (_, _) => LoadStartupSelection();
         UpdateSummary();
     }
 
-    private bool LoadStartupSelection()
+    private void LoadStartupSelection()
     {
         var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
-        if (args.Length >= 2 && args[0] == "--selection-file")
+        if (args.Length == 2 && args[0] == "--selection-file")
         {
-            try
-            {
-                var paths = JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[1])) ?? [];
-                if (args.Length == 4 && args[2] == "--target")
-                {
-                    var target = args[3].ToLowerInvariant();
-                    if (target == "pdf") AddPaths(paths.Where(path => ConversionService.Classify(path) == InputKind.Document));
-                    else if (Enum.TryParse<ImageOutput>(target, true, out var imageTarget))
-                    {
-                        ImageFormat.SelectedIndex = (int)imageTarget;
-                        AddPaths(paths.Where(path => ConversionService.Classify(path) == InputKind.Image));
-                    }
-                    return Files.Count > 0;
-                }
-                AddPaths(paths);
-            }
+            try { AddPaths(JsonSerializer.Deserialize<string[]>(File.ReadAllText(args[1])) ?? []); }
             catch (Exception) { MessageBox.Show(this, AppText.SelectionReadFailed, "LocalConverter", MessageBoxButton.OK, MessageBoxImage.Warning); }
             finally { try { File.Delete(args[1]); } catch { } }
         }
         else AddPaths(args);
-        return false;
     }
 
     private void AddPaths(IEnumerable<string> paths)
@@ -122,15 +106,7 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 item.State = FileState.Error;
-                var message = ex switch
-                {
-                    FileNotFoundException missing when missing.FileName?.EndsWith("soffice.com", StringComparison.OrdinalIgnoreCase) == true
-                        || missing.FileName?.EndsWith("soffice.exe", StringComparison.OrdinalIgnoreCase) == true => AppText.EngineMissing,
-                    FileNotFoundException => AppText.FileNotFound,
-                    NotSupportedException or TimeoutException or InvalidOperationException => ex.Message,
-                    _ => AppText.ConversionFailed
-                };
-                item.Status = string.Format(AppText.Error, message);
+                item.Status = string.Format(AppText.Error, ExplorerConversionService.FriendlyError(ex));
             }
             Progress.Value++;
         }

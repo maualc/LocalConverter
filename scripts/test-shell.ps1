@@ -8,20 +8,34 @@ $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudi
 $exe = Join-Path $root 'artifacts\ShellSmoke.exe'
 & cl.exe /nologo /utf-8 /std:c++17 /EHsc /MT (Join-Path $root 'tests\ShellSmoke.cpp') shell32.lib ole32.lib /link "/OUT:$exe"
 if ($LASTEXITCODE -ne 0) { throw 'Could not compile the extension smoke test.' }
-$sample = Join-Path $env:TEMP 'LocalConverter-naïve.webp'
-$document = Join-Path $env:TEMP 'LocalConverter-document.docx'
+$id = [guid]::NewGuid().ToString('N')
+$sample = Join-Path $env:TEMP "LocalConverter-$id-naïve.webp"
+$document = Join-Path $env:TEMP "LocalConverter-$id-document.docx"
+$image = Join-Path $env:TEMP "LocalConverter-$id-image.png"
+$converted = [System.IO.Path]::ChangeExtension($image, '.jpg')
 [System.IO.File]::WriteAllBytes($sample, [byte[]]@(1,2,3))
 [System.IO.File]::WriteAllBytes($document, [byte[]]@(1,2,3))
+Add-Type -AssemblyName System.Drawing
+$bitmap = [System.Drawing.Bitmap]::new(4,4)
+try { $bitmap.Save($image, [System.Drawing.Imaging.ImageFormat]::Png) }
+finally { $bitmap.Dispose() }
+Remove-Item $converted -ErrorAction SilentlyContinue
+$previousLocalAppData = $env:LOCALAPPDATA
+$env:LOCALAPPDATA = Join-Path $root 'artifacts\test-localappdata'
 try {
-    $register = Start-Process "$env:WINDIR\System32\regsvr32.exe" -ArgumentList @('/s',"`"$dll`"") -Wait -PassThru -WindowStyle Hidden
-    if ($register.ExitCode -ne 0) { throw 'Test COM registration failed.' }
-    & $exe $sample 'JPG,PNG'
+    & $exe $dll $sample 'JPG,PNG'
     if ($LASTEXITCODE -ne 0) { throw "COM smoke test failed: $LASTEXITCODE" }
-    & $exe $document 'PDF'
+    & $exe $dll $document 'PDF'
     if ($LASTEXITCODE -ne 0) { throw "COM document submenu test failed: $LASTEXITCODE" }
+    & $exe $dll $image 'JPG,WEBP' 'JPG'
+    if ($LASTEXITCODE -ne 0) { throw "COM conversion launch test failed: $LASTEXITCODE" }
+    for ($attempt = 0; $attempt -lt 150 -and !(Test-Path $converted); $attempt++) { Start-Sleep -Milliseconds 100 }
+    if (!(Test-Path $converted)) { throw 'The background conversion did not create a JPG.' }
 }
 finally {
-    Start-Process "$env:WINDIR\System32\regsvr32.exe" -ArgumentList @('/u','/s',"`"$dll`"") -Wait -WindowStyle Hidden | Out-Null
+    $env:LOCALAPPDATA = $previousLocalAppData
     Remove-Item $sample -ErrorAction SilentlyContinue
     Remove-Item $document -ErrorAction SilentlyContinue
+    Remove-Item $image -ErrorAction SilentlyContinue
+    Remove-Item $converted -ErrorAction SilentlyContinue
 }

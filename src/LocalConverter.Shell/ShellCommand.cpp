@@ -157,10 +157,10 @@ static HRESULT launch(const std::vector<std::wstring>& paths, Target target)
 
     auto app = std::filesystem::path(modulePath()).parent_path().parent_path() / L"LocalConverter.App.exe";
     if (!std::filesystem::exists(app)) { DeleteFileW(selectionPath.c_str()); return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND); }
-    std::wstring commandLine = L"\"" + app.wstring() + L"\" --selection-file \"" + selectionPath.wstring() + L"\" --target " + targetArgument(target);
+    std::wstring commandLine = L"\"" + app.wstring() + L"\" --convert-selection-file \"" + selectionPath.wstring() + L"\" --target " + targetArgument(target);
     STARTUPINFOW startup{ sizeof(startup) };
     PROCESS_INFORMATION process{};
-    BOOL started = CreateProcessW(app.c_str(), commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process);
+    BOOL started = CreateProcessW(app.c_str(), commandLine.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process);
     if (!started) { auto code = GetLastError(); DeleteFileW(selectionPath.c_str()); return HRESULT_FROM_WIN32(code); }
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
