@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+.vs/
+artifacts/
+*.obj
+*.lib
+*.exp
+*.pdb
+*.user
+.impeccable/
+
+sites/
