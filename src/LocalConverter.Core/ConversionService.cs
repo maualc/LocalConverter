@@ -57,24 +57,38 @@ public static class ConversionService
         if (target == "docx")
         {
             var temporary = TemporarySibling(source, ".docx");
+            var ocrPdf = TemporarySibling(source, ".pdf");
             try
             {
-                await PdfDocxConverter.ConvertAsync(source, temporary, pdfDocxMode, cancellationToken, progress);
+                var input = source;
+                if (pdfDocxMode == PdfDocxMode.Editable && PdfOcrService.NeedsOcr(source))
+                {
+                    await PdfOcrService.CreateSearchableAsync(source, ocrPdf, cancellationToken);
+                    input = ocrPdf;
+                }
+                await PdfDocxConverter.ConvertAsync(input, temporary, pdfDocxMode, cancellationToken, progress);
                 var result = MoveToAvailableName(temporary, source, ".docx");
                 progress?.Report(1);
                 return result;
             }
-            finally { TryDelete(temporary); }
+            finally { TryDelete(temporary); TryDelete(ocrPdf); }
         }
         var jobDir = Path.Combine(Path.GetTempPath(), "LocalConverter", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(jobDir);
         try
         {
             var textPath = Path.Combine(jobDir, Path.GetFileNameWithoutExtension(source) + ".txt");
+            var ocrPdf = Path.Combine(jobDir, "searchable.pdf");
+            var input = source;
+            if (PdfOcrService.NeedsOcr(source))
+            {
+                await PdfOcrService.CreateSearchableAsync(source, ocrPdf, cancellationToken);
+                input = ocrPdf;
+            }
             var text = new StringBuilder();
             await Task.Run(() =>
             {
-                using var pdf = PdfDocument.Open(source);
+                using var pdf = PdfDocument.Open(input);
                 var pageCount = pdf.NumberOfPages;
                 foreach (var page in pdf.GetPages())
                 {

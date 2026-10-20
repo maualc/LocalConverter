@@ -22,7 +22,7 @@
   <data name="ConvertTo" xml:space="preserve"><value>Convertir a</value></data>
   <data name="TransparencyHint" xml:space="preserve"><value>La transparencia pasa a fondo blanco en JPG.</value></data>
   <data name="SameFormatHint" xml:space="preserve"><value>Las imágenes que ya tienen ese formato se omiten.</value></data>
-  <data name="PdfTextHint" xml:space="preserve"><value>La conversión de PDF extrae el texto seleccionable; no conserva el diseño de página.</value></data>
+  <data name="PdfTextHint" xml:space="preserve"><value>La conversión de texto PDF usa OCR local para páginas escaneadas. El diseño editable puede cambiar.</value></data>
   <data name="PdfDocxModeLabel" xml:space="preserve"><value>Modo PDF a DOCX</value></data>
   <data name="PdfDocxEditable" xml:space="preserve"><value>Contenido editable</value></data>
   <data name="PdfDocxVisual" xml:space="preserve"><value>Conservar diseño visual</value></data>
@@ -57,7 +57,9 @@
   <data name="ConversionTimedOut" xml:space="preserve"><value>La conversión tardó más de dos minutos o fue cancelada.</value></data>
   <data name="DocumentFailed" xml:space="preserve"><value>LibreOffice no pudo convertir el documento. Comprueba que no esté dañado o protegido.</value></data>
   <data name="NoAvailableName" xml:space="preserve"><value>No se encontró un nombre libre para el resultado.</value></data>
-  <data name="PdfHasNoText" xml:space="preserve"><value>Este PDF no tiene texto seleccionable. Las páginas escaneadas necesitan OCR antes de convertirse.</value></data>
+  <data name="PdfHasNoText" xml:space="preserve"><value>No se encontró texto en este PDF, tampoco después del OCR.</value></data>
+  <data name="OcrEngineMissing" xml:space="preserve"><value>Falta el motor local de OCR o los idiomas español e inglés. Reinstala LocalConverter.</value></data>
+  <data name="OcrFailed" xml:space="preserve"><value>No se pudieron reconocer las páginas escaneadas.</value></data>
   <data name="FileCountOne" xml:space="preserve"><value>{0} archivo</value></data>
   <data name="FileCountMany" xml:space="preserve"><value>{0} archivos</value></data>
   <data name="Finished" xml:space="preserve"><value>Terminado: {0} convertidos, {1} omitidos, {2} errores</value></data>

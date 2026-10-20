@@ -22,7 +22,7 @@
   <data name="ConvertTo" xml:space="preserve"><value>Convert to</value></data>
   <data name="TransparencyHint" xml:space="preserve"><value>Transparency becomes a white background in JPG.</value></data>
   <data name="SameFormatHint" xml:space="preserve"><value>Images already in the target format are skipped.</value></data>
-  <data name="PdfTextHint" xml:space="preserve"><value>PDF conversion extracts selectable text; page layout is not preserved.</value></data>
+  <data name="PdfTextHint" xml:space="preserve"><value>PDF text conversion uses local OCR for scanned pages. Editable layouts may change.</value></data>
   <data name="PdfDocxModeLabel" xml:space="preserve"><value>PDF to DOCX mode</value></data>
   <data name="PdfDocxEditable" xml:space="preserve"><value>Editable content</value></data>
   <data name="PdfDocxVisual" xml:space="preserve"><value>Preserve visual layout</value></data>
@@ -57,7 +57,9 @@
   <data name="ConversionTimedOut" xml:space="preserve"><value>Conversion took more than two minutes or was cancelled.</value></data>
   <data name="DocumentFailed" xml:space="preserve"><value>LibreOffice could not convert the document. Check whether it is damaged or protected.</value></data>
   <data name="NoAvailableName" xml:space="preserve"><value>Could not find an available name for the result.</value></data>
-  <data name="PdfHasNoText" xml:space="preserve"><value>This PDF has no selectable text. Scanned pages need OCR before conversion.</value></data>
+  <data name="PdfHasNoText" xml:space="preserve"><value>No text was found in this PDF, including after OCR.</value></data>
+  <data name="OcrEngineMissing" xml:space="preserve"><value>The local OCR engine or Spanish/English language data is missing. Reinstall LocalConverter.</value></data>
+  <data name="OcrFailed" xml:space="preserve"><value>Could not recognize the scanned pages.</value></data>
   <data name="FileCountOne" xml:space="preserve"><value>{0} file</value></data>
   <data name="FileCountMany" xml:space="preserve"><value>{0} files</value></data>
   <data name="Finished" xml:space="preserve"><value>Finished: {0} converted, {1} skipped, {2} errors</value></data>

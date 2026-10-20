@@ -61,6 +61,8 @@ public static class AppText
     public static string DocumentFailed => Get(nameof(DocumentFailed));
     public static string NoAvailableName => Get(nameof(NoAvailableName));
     public static string PdfHasNoText => Get(nameof(PdfHasNoText));
+    public static string OcrEngineMissing => Get(nameof(OcrEngineMissing));
+    public static string OcrFailed => Get(nameof(OcrFailed));
 
     public static string FileCount(int count) => string.Format(Get(count == 1 ? "FileCountOne" : "FileCountMany"), count);
     public static string Finished(int converted, int skipped, int errors) =>

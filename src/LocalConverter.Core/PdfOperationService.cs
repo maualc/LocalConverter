@@ -14,7 +14,7 @@ public enum PdfAction
 {
     Merge, SplitPages, SplitRanges, Extract, Delete, Reorder, Rotate, Crop,
     Number, Watermark, Protect, Unlock, CompressLossless, CompressImages,
-    PdfToJpg, PdfToPng, ImagesToPdf
+    PdfToJpg, PdfToPng, ImagesToPdf, Ocr
 }
 
 public sealed record PdfJob(
@@ -107,6 +107,10 @@ public static class PdfOperationService
             var temp = Path.Combine(workspace, "result.pdf");
             switch (job.Action)
             {
+                case PdfAction.Ocr:
+                    await PdfOcrService.CreateSearchableAsync(source, temp, cancellationToken);
+                    results.Add(temp);
+                    break;
                 case PdfAction.Merge:
                     if (inputs.Count < 2) throw new ArgumentException(PdfText.T("Selecciona al menos dos PDF.", "Select at least two PDFs."));
                     var mergeArgs = new List<string> { inputs[0], "--pages", ".", "1-z" };

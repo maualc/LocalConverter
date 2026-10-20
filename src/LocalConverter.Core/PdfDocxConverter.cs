@@ -62,6 +62,8 @@ internal static class PdfDocxConverter
                     block.BoundingBox.Width, block.Text, null)).ToList();
                 foreach (var image in page.GetImages())
                 {
+                    if (words.Length > 0 && image.BoundingBox.Width * image.BoundingBox.Height
+                        > page.Width * page.Height * 0.8) continue;
                     if (image.TryGetPng(out var png))
                         items.Add(new LayoutItem(image.BoundingBox.Top, image.BoundingBox.Left,
                             image.BoundingBox.Width, null, png));
