@@ -1,6 +1,6 @@
-# LocalConverter 0.6.0
+# LocalConverter 0.7.0
 
-Per-file progress and output choices, plus UI test coverage.
+Branding and a focused, local PDF tools workspace.
 
 This is a reconstructed source milestone in the new version history. The original development history and installers remain in a separate private repository. No installer is attached to this milestone.
 

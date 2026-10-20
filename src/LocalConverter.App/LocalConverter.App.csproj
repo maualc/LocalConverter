@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\App.ico" />
+    <Resource Include="Assets\Logo64.png" />
     <Content Include="..\..\conversion-formats.txt" Link="conversion-formats.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" />
   </ItemGroup>
 
