@@ -291,6 +291,7 @@ public static class ConversionService
             catch (OperationCanceledException)
             {
                 if (!process.HasExited) process.Kill(entireProcessTree: true);
+                cancellationToken.ThrowIfCancellationRequested();
                 throw new TimeoutException(AppText.ConversionTimedOut);
             }
             var extension = "." + target;

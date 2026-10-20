@@ -214,6 +214,12 @@ public sealed class ConversionTests : IDisposable
         Assert.Equal(2, docx.MainDocumentPart!.ImageParts.Count());
         Assert.DoesNotContain("First page", docx.MainDocumentPart.Document.InnerText);
         Assert.Equal(2, docx.MainDocumentPart.Document.Descendants<DocumentFormat.OpenXml.Wordprocessing.SectionProperties>().Count());
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE")))
+        {
+            var rendered = await ConversionService.ConvertAsync(result, "pdf");
+            using var roundTrip = PdfDocument.Open(rendered);
+            Assert.Equal(2, roundTrip.NumberOfPages);
+        }
     }
 
     [Fact]
