@@ -32,7 +32,8 @@ public static class ConversionService
     public static Task<string> ConvertAsync(string source, ImageOutput output, CancellationToken cancellationToken = default) =>
         ConvertAsync(source, output.ToString().ToLowerInvariant(), cancellationToken);
 
-    public static async Task<string> ConvertAsync(string source, string target, CancellationToken cancellationToken = default, IProgress<double>? progress = null)
+    public static async Task<string> ConvertAsync(string source, string target, CancellationToken cancellationToken = default,
+        IProgress<double>? progress = null, PdfDocxMode pdfDocxMode = PdfDocxMode.Editable)
     {
         if (!File.Exists(source)) throw new FileNotFoundException(AppText.FileNotFound, source);
         if (Classify(source) == InputKind.Image &&
@@ -44,14 +45,27 @@ public static class ConversionService
         {
             InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true), progress), cancellationToken),
             InputKind.Document => await ConvertDocumentAsync(source, target.ToLowerInvariant(), cancellationToken, progress),
-            InputKind.Pdf => await ConvertPdfAsync(source, target.ToLowerInvariant(), cancellationToken, progress),
+            InputKind.Pdf => await ConvertPdfAsync(source, target.ToLowerInvariant(), cancellationToken, progress, pdfDocxMode),
             InputKind.Media => await ConvertMediaAsync(source, cancellationToken, progress),
             _ => throw new NotSupportedException(AppText.UnsupportedFormat)
         };
     }
 
-    private static async Task<string> ConvertPdfAsync(string source, string target, CancellationToken cancellationToken, IProgress<double>? progress)
+    private static async Task<string> ConvertPdfAsync(string source, string target, CancellationToken cancellationToken,
+        IProgress<double>? progress, PdfDocxMode pdfDocxMode)
     {
+        if (target == "docx")
+        {
+            var temporary = TemporarySibling(source, ".docx");
+            try
+            {
+                await PdfDocxConverter.ConvertAsync(source, temporary, pdfDocxMode, cancellationToken, progress);
+                var result = MoveToAvailableName(temporary, source, ".docx");
+                progress?.Report(1);
+                return result;
+            }
+            finally { TryDelete(temporary); }
+        }
         var jobDir = Path.Combine(Path.GetTempPath(), "LocalConverter", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(jobDir);
         try

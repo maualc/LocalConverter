@@ -26,6 +26,11 @@ public static class AppText
     public static string TransparencyHint => Get(nameof(TransparencyHint));
     public static string SameFormatHint => Get(nameof(SameFormatHint));
     public static string PdfTextHint => Get(nameof(PdfTextHint));
+    public static string PdfDocxModeLabel => Get(nameof(PdfDocxModeLabel));
+    public static string PdfDocxEditable => Get(nameof(PdfDocxEditable));
+    public static string PdfDocxVisual => Get(nameof(PdfDocxVisual));
+    public static string PdfDocxEditableHint => Get(nameof(PdfDocxEditableHint));
+    public static string PdfDocxVisualHint => Get(nameof(PdfDocxVisualHint));
     public static string Documents => Get(nameof(Documents));
     public static string OutputHint => Get(nameof(OutputHint));
     public static string ConvertFiles => Get(nameof(ConvertFiles));

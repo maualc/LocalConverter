@@ -23,6 +23,11 @@
   <data name="TransparencyHint" xml:space="preserve"><value>La transparencia pasa a fondo blanco en JPG.</value></data>
   <data name="SameFormatHint" xml:space="preserve"><value>Las imágenes que ya tienen ese formato se omiten.</value></data>
   <data name="PdfTextHint" xml:space="preserve"><value>La conversión de PDF extrae el texto seleccionable; no conserva el diseño de página.</value></data>
+  <data name="PdfDocxModeLabel" xml:space="preserve"><value>Modo PDF a DOCX</value></data>
+  <data name="PdfDocxEditable" xml:space="preserve"><value>Contenido editable</value></data>
+  <data name="PdfDocxVisual" xml:space="preserve"><value>Conservar diseño visual</value></data>
+  <data name="PdfDocxEditableHint" xml:space="preserve"><value>Podrás editar texto e imágenes. El diseño complejo puede cambiar.</value></data>
+  <data name="PdfDocxVisualHint" xml:space="preserve"><value>Las páginas se ven como el PDF, pero su contenido no es editable.</value></data>
   <data name="Documents" xml:space="preserve"><value>Documentos</value></data>
   <data name="OutputHint" xml:space="preserve"><value>Los resultados se guardan junto al original.</value></data>
   <data name="ConvertFiles" xml:space="preserve"><value>Convertir archivos</value></data>
