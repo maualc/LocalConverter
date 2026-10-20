@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Win32;
 using LocalConverter.Core;
 
@@ -72,6 +73,13 @@ public partial class MainWindow : Window
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e) => Files.Clear();
+
+    private void RowTarget_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { DataContext: FileEntry item, SelectedItem: FileTargetOption selected }
+            && item.IsTargetEditable)
+            item.SelectedTarget = selected;
+    }
 
     private void Window_DragOver(object sender, DragEventArgs e) =>
         e.Effects = !_busy && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -163,7 +171,9 @@ public sealed class FileEntry : INotifyPropertyChanged
         Path = path;
         var targets = ConversionCatalog.TargetsFor(path);
         TargetOptions = [new(null, AppText.UseGeneralSetting), .. targets.Select(target => new FileTargetOption(target, target.ToUpperInvariant()))];
-        _selectedTarget = TargetOptions[0];
+        _selectedTarget = ConversionService.Classify(path) == InputKind.Media
+            ? TargetOptions.First(option => option.Target == "mp3")
+            : TargetOptions[0];
     }
 
     public string Path { get; }

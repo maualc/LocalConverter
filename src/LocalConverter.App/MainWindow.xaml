@@ -54,7 +54,7 @@
             <Setter Property="BorderBrush" Value="#D9E3E5"/>
         </Style>
         <Style TargetType="DataGridCell">
-            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="Padding" Value="10,3"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
             <Setter Property="BorderBrush" Value="#EFF3F4"/>
@@ -89,7 +89,7 @@
             <Grid>
                 <DataGrid x:Name="FilesGrid" ItemsSource="{Binding Files}" AutoGenerateColumns="False"
                           IsReadOnly="True" SelectionMode="Extended" GridLinesVisibility="None"
-                          HeadersVisibility="Column" RowHeight="54" Background="Transparent" BorderThickness="0" AlternatingRowBackground="#F8FAFA"
+                          HeadersVisibility="Column" RowHeight="40" Background="Transparent" BorderThickness="0" AlternatingRowBackground="#F8FAFA"
                           CanUserAddRows="False" AlternationCount="2">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="{x:Static text:AppText.FileColumn}" Binding="{Binding Name}" ElementStyle="{StaticResource CenteredGridText}" Width="2*"/>
@@ -98,8 +98,10 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <ComboBox ItemsSource="{Binding TargetOptions}" DisplayMemberPath="Label"
-                                              SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
-                                              IsEnabled="{Binding IsTargetEditable}" MinHeight="32"
+                                              SelectedItem="{Binding SelectedTarget, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              SelectionChanged="RowTarget_SelectionChanged"
+                                              IsEnabled="{Binding IsTargetEditable}" MinHeight="0" Height="30"
+                                              VerticalAlignment="Center"
                                               ToolTip="{x:Static text:AppText.TargetColumn}"/>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
