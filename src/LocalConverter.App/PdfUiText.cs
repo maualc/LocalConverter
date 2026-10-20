@@ -38,7 +38,7 @@ public static class PdfUiText
         PdfAction.Merge, PdfAction.SplitPages, PdfAction.Extract, PdfAction.Delete, PdfAction.Reorder,
         PdfAction.Rotate, PdfAction.Crop, PdfAction.Number, PdfAction.Watermark,
         PdfAction.CompressLossless, PdfAction.PdfToJpg, PdfAction.ImagesToPdf,
-        PdfAction.Protect, PdfAction.Unlock
+        PdfAction.Protect, PdfAction.Unlock, PdfAction.Ocr
     ];
 
     public static string Category(string key) => key switch
@@ -55,7 +55,7 @@ public static class PdfUiText
     {
         PdfAction.Merge or PdfAction.SplitPages or PdfAction.Extract or PdfAction.Delete or PdfAction.Reorder => "organize",
         PdfAction.Rotate or PdfAction.Crop or PdfAction.Number or PdfAction.Watermark => "edit",
-        PdfAction.CompressLossless => "optimize",
+        PdfAction.CompressLossless or PdfAction.Ocr => "optimize",
         PdfAction.PdfToJpg or PdfAction.ImagesToPdf => "convert",
         _ => "security"
     };
@@ -72,6 +72,7 @@ public static class PdfUiText
         PdfAction.Number => T("Añade números a las páginas.", "Add numbers to pages."),
         PdfAction.Watermark => T("Añade una marca de agua de texto.", "Add a text watermark."),
         PdfAction.CompressLossless => T("Elige entre compresión sin pérdida y reducción de imágenes.", "Choose lossless compression or image reduction."),
+        PdfAction.Ocr => T("Reconoce texto en páginas escaneadas y crea un PDF buscable sin alterar las páginas con texto.", "Recognize scanned pages and create a searchable PDF while preserving pages with text."),
         PdfAction.PdfToJpg => T("Exporta las páginas como JPG o PNG.", "Export pages as JPG or PNG."),
         PdfAction.ImagesToPdf => T("Une imágenes JPG o PNG en un PDF.", "Combine JPG or PNG images into a PDF."),
         PdfAction.Protect => T("Añade una contraseña al PDF.", "Add a password to the PDF."),
@@ -82,6 +83,7 @@ public static class PdfUiText
     public static string RunLabel(PdfAction action) => action switch
     {
         PdfAction.Merge => T("Unir PDF", "Merge PDF"),
+        PdfAction.Ocr => T("Aplicar OCR", "Run OCR"),
         PdfAction.SplitPages or PdfAction.SplitRanges => T("Separar PDF", "Split PDF"),
         PdfAction.Extract => T("Extraer páginas", "Extract pages"),
         PdfAction.Delete => T("Eliminar páginas", "Remove pages"),
@@ -93,6 +95,7 @@ public static class PdfUiText
     public static string Label(PdfAction action) => action switch
     {
         PdfAction.Merge => T("Unir PDF", "Merge PDF"),
+        PdfAction.Ocr => T("OCR: PDF buscable", "OCR: searchable PDF"),
         PdfAction.SplitPages => T("Separar PDF", "Split PDF"),
         PdfAction.SplitRanges => T("Separar por rangos", "Split by ranges"),
         PdfAction.Extract => T("Extraer páginas", "Extract pages"),
