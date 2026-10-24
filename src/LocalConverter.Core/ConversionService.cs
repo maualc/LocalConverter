@@ -43,7 +43,7 @@ public static class ConversionService
         progress?.Report(0);
         return Classify(source) switch
         {
-            InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true), progress), cancellationToken),
+            InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true), progress, cancellationToken), cancellationToken),
             InputKind.Document => await ConvertDocumentAsync(source, target.ToLowerInvariant(), cancellationToken, progress),
             InputKind.Pdf => await ConvertPdfAsync(source, target.ToLowerInvariant(), cancellationToken, progress, pdfDocxMode),
             InputKind.Media => await ConvertMediaAsync(source, cancellationToken, progress),
@@ -111,6 +111,7 @@ public static class ConversionService
             await File.WriteAllTextAsync(textPath, text.ToString().TrimEnd() + Environment.NewLine, new UTF8Encoding(false), cancellationToken);
             if (target == "txt")
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var output = MoveToAvailableName(textPath, source, ".txt");
                 progress?.Report(1);
                 return output;
@@ -118,6 +119,7 @@ public static class ConversionService
             var documentProgress = progress is null ? null : new InlineProgress(value => progress.Report(0.6 + value * 0.35));
             var converted = await ConvertDocumentAsync(textPath, target, cancellationToken, documentProgress);
             progress?.Report(0.98);
+            cancellationToken.ThrowIfCancellationRequested();
             var finalOutput = MoveToAvailableName(converted, source, "." + target);
             progress?.Report(1);
             return finalOutput;
@@ -166,6 +168,7 @@ public static class ConversionService
             if (result.ExitCode != 0 || !File.Exists(temp) || new FileInfo(temp).Length == 0)
                 throw new InvalidOperationException(AppText.MediaFailed);
             progress?.Report(0.98);
+            cancellationToken.ThrowIfCancellationRequested();
             var output = MoveToAvailableName(temp, source, ".mp3");
             progress?.Report(1);
             return output;
@@ -178,7 +181,7 @@ public static class ConversionService
         TimeSpan? timeout = null, TimeSpan? inactivityTimeout = null) =>
         ExternalProcess.RunAsync(executable, arguments, cancellationToken, timeout, inactivityTimeout, onOutputLine);
 
-    private static string ConvertImage(string source, ImageOutput output, IProgress<double>? progress)
+    private static string ConvertImage(string source, ImageOutput output, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var extension = output switch
         {
@@ -194,8 +197,10 @@ public static class ConversionService
         var temp = TemporarySibling(source, extension);
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             using var frames = new MagickImageCollection(source);
             if (frames.Count != 1) throw new NotSupportedException(AppText.MultiFrameImage);
+            cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.3);
             var frame = frames[0];
             frame.AutoOrient();
@@ -212,6 +217,7 @@ public static class ConversionService
                 frame.Write(temp, format);
             }
             progress?.Report(0.9);
+            cancellationToken.ThrowIfCancellationRequested();
             var result = MoveToAvailableName(temp, source, extension);
             progress?.Report(1);
             return result;
@@ -265,6 +271,7 @@ public static class ConversionService
             if (result.ExitCode != 0 || !File.Exists(expected))
                 throw new InvalidOperationException(AppText.DocumentFailed);
             progress?.Report(0.9);
+            cancellationToken.ThrowIfCancellationRequested();
             var output = MoveToAvailableName(expected, source, extension);
             progress?.Report(1);
             return output;

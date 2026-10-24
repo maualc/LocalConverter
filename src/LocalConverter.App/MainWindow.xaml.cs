@@ -13,6 +13,9 @@ public partial class MainWindow : Window
 {
     public ObservableCollection<FileEntry> Files { get; } = [];
     private bool _busy;
+    private bool _allowClose;
+    private CancellationTokenSource? _cancellation;
+    private Task? _conversionTask;
 
     public MainWindow()
     {
@@ -29,6 +32,7 @@ public partial class MainWindow : Window
         MediaFormat.SelectedIndex = 0;
         Files.CollectionChanged += (_, _) => UpdateSummary();
         Loaded += (_, _) => LoadStartupSelection();
+        Closing += Window_Closing;
         UpdateSummary();
     }
 
@@ -63,6 +67,8 @@ public partial class MainWindow : Window
         ClearButton.IsEnabled = !_busy && Files.Count > 0;
         AddButton.IsEnabled = !_busy;
         HomeNavigation.IsEnabled = PdfNavigation.IsEnabled = !_busy;
+        ImageFormat.IsEnabled = DocumentFormat.IsEnabled = MediaFormat.IsEnabled = PdfDocxModeSelector.IsEnabled = !_busy;
+        CancelButton.Visibility = _busy ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Add_Click(object sender, RoutedEventArgs e)
@@ -118,17 +124,38 @@ public partial class MainWindow : Window
         Close();
     }
 
-    private async void Convert_Click(object sender, RoutedEventArgs e) => await ConvertFilesAsync();
+    private async void Convert_Click(object sender, RoutedEventArgs e)
+    {
+        _conversionTask = ConvertFilesAsync();
+        try { await _conversionTask; }
+        finally { _conversionTask = null; }
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => _cancellation?.Cancel();
+
+    private async void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (!_busy || _allowClose) return;
+        e.Cancel = true;
+        _cancellation?.Cancel();
+        if (_conversionTask is not null) await _conversionTask;
+        _allowClose = true;
+        Close();
+    }
 
     private async Task ConvertFilesAsync()
     {
         if (_busy) return;
         _busy = true;
+        _cancellation = new CancellationTokenSource();
         UpdateSummary();
+        try
+        {
         var target = ((string)ImageFormat.SelectedItem).ToLowerInvariant();
         var documentTarget = ((string)DocumentFormat.SelectedItem).ToLowerInvariant();
         var mediaTarget = ((string)MediaFormat.SelectedItem).ToLowerInvariant();
         var files = Files.ToArray();
+        var pdfDocxMode = PdfDocxModeSelector.SelectedIndex == 1 ? PdfDocxMode.Visual : PdfDocxMode.Editable;
         var targets = files.ToDictionary(item => item, item => item.SelectedTarget.Target ??
             (ConversionService.Classify(item.Path) switch
             {
@@ -141,6 +168,13 @@ public partial class MainWindow : Window
         Progress.Value = 0;
         foreach (var item in files)
         {
+            if (_cancellation.IsCancellationRequested)
+            {
+                item.State = FileState.Cancelled;
+                item.Status = AppText.Cancelled;
+                Progress.Value++;
+                continue;
+            }
             var kind = ConversionService.Classify(item.Path);
             var selectedTarget = targets[item];
             if (!ConversionCatalog.CanConvert(item.Path, selectedTarget))
@@ -163,11 +197,16 @@ public partial class MainWindow : Window
                     if (item.State != FileState.Converting) return;
                     item.ProgressPercent = Math.Max(item.ProgressPercent, Math.Clamp(fraction * 100, 0, 99));
                 });
-                var result = await ConversionService.ConvertAsync(item.Path, selectedTarget, progress: fileProgress,
-                    pdfDocxMode: PdfDocxModeSelector.SelectedIndex == 1 ? PdfDocxMode.Visual : PdfDocxMode.Editable);
+                var result = await ConversionService.ConvertAsync(item.Path, selectedTarget, _cancellation.Token,
+                    progress: fileProgress, pdfDocxMode: pdfDocxMode);
                 item.ProgressPercent = 100;
                 item.State = FileState.Done;
                 item.Status = string.Format(AppText.Done, System.IO.Path.GetFileName(result));
+            }
+            catch (OperationCanceledException)
+            {
+                item.State = FileState.Cancelled;
+                item.Status = AppText.Cancelled;
             }
             catch (Exception ex)
             {
@@ -176,15 +215,21 @@ public partial class MainWindow : Window
             }
             Progress.Value++;
         }
-        _busy = false;
-        foreach (var item in files) item.IsTargetEditable = true;
-        UpdateSummary();
         Summary.Text = AppText.Finished(files.Count(f => f.State == FileState.Done),
-            files.Count(f => f.State == FileState.Skipped), files.Count(f => f.State == FileState.Error));
+            files.Count(f => f.State is FileState.Skipped or FileState.Cancelled), files.Count(f => f.State == FileState.Error));
+        }
+        finally
+        {
+            _busy = false;
+            _cancellation?.Dispose();
+            _cancellation = null;
+            foreach (var item in Files) item.IsTargetEditable = true;
+            UpdateSummary();
+        }
     }
 }
 
-public enum FileState { Pending, Converting, Done, Skipped, Error }
+public enum FileState { Pending, Converting, Done, Skipped, Error, Cancelled }
 
 public sealed record FileTargetOption(string? Target, string Label);
 

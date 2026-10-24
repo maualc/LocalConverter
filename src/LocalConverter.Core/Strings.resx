@@ -36,6 +36,8 @@
   <data name="Image" xml:space="preserve"><value>Image</value></data>
   <data name="Pending" xml:space="preserve"><value>Pending</value></data>
   <data name="Converting" xml:space="preserve"><value>Converting…</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Cancelled" xml:space="preserve"><value>Cancelled</value></data>
   <data name="SkippedSameFormat" xml:space="preserve"><value>Skipped: already in that format</value></data>
   <data name="SkippedUnavailable" xml:space="preserve"><value>Skipped: this file cannot use the selected output format</value></data>
   <data name="Done" xml:space="preserve"><value>Done: {0}</value></data>

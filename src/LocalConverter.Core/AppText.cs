@@ -39,6 +39,8 @@ public static class AppText
     public static string Image => Get(nameof(Image));
     public static string Pending => Get(nameof(Pending));
     public static string Converting => Get(nameof(Converting));
+    public static string Cancel => Get(nameof(Cancel));
+    public static string Cancelled => Get(nameof(Cancelled));
     public static string SkippedSameFormat => Get(nameof(SkippedSameFormat));
     public static string SkippedUnavailable => Get(nameof(SkippedUnavailable));
     public static string Done => Get(nameof(Done));
