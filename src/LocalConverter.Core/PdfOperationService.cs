@@ -213,7 +213,11 @@ public static class PdfOperationService
                     expectedPageCounts.Add(await SourcePageCountAsync());
                     break;
                 case PdfAction.ImagesToPdf:
-                    await Task.Run(() => ImagesToPdf(inputs, temp, cancellationToken), cancellationToken);
+                    await Task.Run(() =>
+                    {
+                        using var resources = MagickResourceScope.Enter(Path.Combine(workspace, "magick"));
+                        ImagesToPdf(inputs, temp, cancellationToken);
+                    }, cancellationToken);
                     results.Add(temp);
                     expectedPageCounts.Add(inputs.Count);
                     break;

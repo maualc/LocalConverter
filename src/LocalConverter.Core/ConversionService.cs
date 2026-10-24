@@ -206,10 +206,11 @@ public static class ConversionService
             ImageOutput.Bmp => MagickFormat.Bmp, ImageOutput.Tiff => MagickFormat.Tiff, _ => MagickFormat.Avif
         };
         var temp = TemporarySibling(source, extension);
+        var scratch = Path.Combine(Path.GetTempPath(), "LocalConverter", "magick", Guid.NewGuid().ToString("N"));
+        using var resources = MagickResourceScope.Enter(scratch);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ConfigureImageResources();
             using (var frames = new MagickImageCollection())
             {
                 frames.Ping(source);
@@ -255,24 +256,6 @@ public static class ConversionService
             return result;
         }
         finally { TryDelete(temp); }
-    }
-
-    private static readonly object ImageResourceLock = new();
-    private static bool _imageResourcesConfigured;
-
-    private static void ConfigureImageResources()
-    {
-        lock (ImageResourceLock)
-        {
-            if (_imageResourcesConfigured) return;
-            var tempDirectory = Path.Combine(Path.GetTempPath(), "LocalConverter", "magick");
-            Directory.CreateDirectory(tempDirectory);
-            MagickNET.SetTempDirectory(tempDirectory);
-            var limits = new ImageMagick.Factories.MagickFactory().ResourceLimits;
-            limits.Memory = 512UL * 1024 * 1024;
-            limits.Disk = 2UL * 1024 * 1024 * 1024;
-            _imageResourcesConfigured = true;
-        }
     }
 
     private static async Task<string> ConvertDocumentAsync(string source, string target, CancellationToken cancellationToken, IProgress<double>? progress)
