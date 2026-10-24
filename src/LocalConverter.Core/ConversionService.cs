@@ -54,24 +54,33 @@ public static class ConversionService
     private static async Task<string> ConvertPdfAsync(string source, string target, CancellationToken cancellationToken,
         IProgress<double>? progress, PdfDocxMode pdfDocxMode)
     {
-        if (target == "docx")
+        if (target is "docx" or "odt" or "rtf")
         {
             var temporary = TemporarySibling(source, ".docx");
             var ocrPdf = TemporarySibling(source, ".pdf");
+            string? converted = null;
             try
             {
                 var input = source;
-                if (pdfDocxMode == PdfDocxMode.Editable && await PdfOcrService.NeedsOcrAsync(source, cancellationToken))
+                if (target != "docx" || pdfDocxMode == PdfDocxMode.Editable)
                 {
-                    await PdfOcrService.CreateSearchableAsync(source, ocrPdf, cancellationToken);
-                    input = ocrPdf;
+                    if (await PdfOcrService.NeedsOcrAsync(source, cancellationToken))
+                    {
+                        await PdfOcrService.CreateSearchableAsync(source, ocrPdf, cancellationToken);
+                        input = ocrPdf;
+                    }
                 }
-                await PdfDocxConverter.ConvertAsync(input, temporary, pdfDocxMode, cancellationToken, progress);
-                var result = MoveToAvailableName(temporary, source, ".docx");
+                var mode = target == "docx" ? pdfDocxMode : PdfDocxMode.Editable;
+                var layoutProgress = progress is null ? null : new InlineProgress(value => progress.Report(value * (target == "docx" ? 0.95 : 0.7)));
+                await PdfDocxConverter.ConvertAsync(input, temporary, mode, cancellationToken, layoutProgress);
+                converted = target == "docx" ? temporary : await ConvertDocumentAsync(temporary, target, cancellationToken,
+                    progress is null ? null : new InlineProgress(value => progress.Report(0.7 + value * 0.25)));
+                cancellationToken.ThrowIfCancellationRequested();
+                var result = MoveToAvailableName(converted, source, "." + target);
                 progress?.Report(1);
                 return result;
             }
-            finally { TryDelete(temporary); TryDelete(ocrPdf); }
+            finally { TryDelete(temporary); TryDelete(ocrPdf); if (converted is not null) TryDelete(converted); }
         }
         var jobDir = Path.Combine(Path.GetTempPath(), "LocalConverter", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(jobDir);

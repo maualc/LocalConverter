@@ -208,6 +208,36 @@ public sealed class ConversionTests : IDisposable
     }
 
     [Fact]
+    public async Task PdfToOdtAndRtfRetainsAnIllustration()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE"))) return;
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var page = builder.AddPage(PageSize.A4);
+        page.AddText("Illustrated document", 12, new PdfPoint(54, 770), font);
+        using (var picture = new MagickImage(MagickColors.Red, 64, 40))
+            page.AddPng(picture.ToByteArray(MagickFormat.Png), new PdfRectangle(54, 650, 118, 690));
+        var source = Path.Combine(_folder, "illustrated.pdf");
+        File.WriteAllBytes(source, builder.Build());
+
+        var odt = await ConversionService.ConvertAsync(source, "odt");
+        using (var archive = ZipFile.OpenRead(odt))
+        {
+            Assert.Contains(archive.Entries, entry => entry.FullName.StartsWith("Pictures/", StringComparison.Ordinal));
+            var content = archive.GetEntry("content.xml");
+            Assert.NotNull(content);
+            using var reader = new StreamReader(content.Open());
+            var document = System.Xml.Linq.XDocument.Parse(await reader.ReadToEndAsync());
+            Assert.Contains("Illustrated", document.Root!.Value);
+            Assert.Contains("document", document.Root.Value);
+        }
+        var rtf = await ConversionService.ConvertAsync(source, "rtf");
+        Assert.Contains("\\pict", File.ReadAllText(rtf));
+        Assert.Contains("Illustrated", File.ReadAllText(rtf));
+        Assert.Contains("document", File.ReadAllText(rtf));
+    }
+
+    [Fact]
     public async Task PdfEditableRebuildsListsTablesAndColor()
     {
         var source = Path.Combine(_folder, "layout-reference.pdf");
