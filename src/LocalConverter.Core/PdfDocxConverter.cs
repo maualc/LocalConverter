@@ -36,6 +36,7 @@ internal static class PdfDocxConverter
         if (mode == PdfDocxMode.Visual && !OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("PDF rendering is supported on Windows.");
         using var pdf = PdfDocument.Open(source);
+        var positioned = mode == PdfDocxMode.Editable && pdf.GetPages().Any(PdfPageLayout.NeedsPositionedLayout);
         using var docx = WordprocessingDocument.Create(destination, WordprocessingDocumentType.Document);
         var main = docx.AddMainDocumentPart();
         main.Document = new Document(new Body());
@@ -66,9 +67,12 @@ internal static class PdfDocxConverter
                     new Run(CreateImage(main, picture, width, height, drawingId++)));
                 body.Append(paragraph);
             }
+            else if (positioned && page.Rotation.Value == 0)
+                PdfPositionedDocxWriter.Write(PdfPageLayout.Analyze(page, cancellationToken), main, body,
+                    scale, ref drawingId, cancellationToken);
             else WriteEditablePage(page, main, body, scale, width, listState, ref drawingId, cancellationToken);
 
-            var section = SectionFor(width, height, mode == PdfDocxMode.Visual);
+            var section = SectionFor(width, height, mode == PdfDocxMode.Visual || positioned);
             if (index < pdf.NumberOfPages - 1)
             {
                 section.PrependChild(new SectionType { Val = SectionMarkValues.NextPage });
@@ -260,7 +264,7 @@ internal static class PdfDocxConverter
         if (current.Length > 0) yield return StyledRun(current.ToString(), representative, scale);
     }
 
-    private static Run StyledRun(string text, Letter? letter, double scale)
+    internal static Run StyledRun(string text, Letter? letter, double scale)
     {
         var run = new Run();
         if (letter is not null)
@@ -506,7 +510,7 @@ internal static class PdfDocxConverter
         new PageMargin { Top = visual ? 0 : 360, Right = visual ? 0U : 360, Bottom = visual ? 0 : 360,
             Left = visual ? 0U : 360, Header = 0, Footer = 0, Gutter = 0 });
 
-    private static Drawing CreateImage(MainDocumentPart main, Stream png, double widthPoints, double heightPoints, uint id)
+    internal static Drawing CreateImage(MainDocumentPart main, Stream png, double widthPoints, double heightPoints, uint id)
     {
         var part = main.AddImagePart(ImagePartType.Png);
         part.FeedData(png);

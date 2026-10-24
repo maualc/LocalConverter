@@ -10,6 +10,45 @@ namespace LocalConverter.Tests;
 public sealed class PdfPageLayoutTests
 {
     [Fact]
+    public async Task DesignedPagesKeepEditableTextAndGraphicsWithoutFlowTables()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "lc-design-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var builder = new PdfDocumentBuilder();
+            var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+            for (var index = 0; index < 2; index++)
+            {
+                var page = builder.AddPage(PageSize.A4);
+                page.SetTextAndFillColor(20, 100, 150);
+                for (var shape = 0; shape < 12; shape++)
+                    page.DrawRectangle(new PdfPoint(40 + shape % 3 * 170, 100 + shape / 3 * 150), 150, 120, 0, true);
+                page.AddText("Designed page " + (index + 1), 24, new PdfPoint(50, 770), font);
+            }
+            var source = Path.Combine(folder, "design.pdf");
+            File.WriteAllBytes(source, builder.Build());
+            var result = await ConversionService.ConvertAsync(source, "docx");
+            using var docx = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(result, false);
+            var errors = new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(docx).ToArray();
+            Assert.True(errors.Length == 0, string.Join("\n", errors.Select(error => error.Description)));
+            var body = docx.MainDocumentPart!.Document!.Body!;
+            Assert.Contains("Designed page 1", body.InnerText);
+            Assert.Contains("Designed page 2", body.InnerText);
+            Assert.Equal(2, body.Descendants<DocumentFormat.OpenXml.Wordprocessing.TextBoxContent>().Count());
+            Assert.Equal(2, docx.MainDocumentPart.ImageParts.Count());
+            Assert.Empty(body.Descendants<DocumentFormat.OpenXml.Wordprocessing.Table>());
+            foreach (var image in docx.MainDocumentPart.ImageParts)
+            {
+                using var stream = image.GetStream();
+                using var bitmap = SkiaSharp.SKBitmap.Decode(stream);
+                Assert.Contains(bitmap.Pixels, pixel => pixel.Alpha > 0 && pixel.Blue > pixel.Red);
+            }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
     public void GeometricSpacesAndSeparateColumnsSurviveAnalysis()
     {
         var builder = new PdfDocumentBuilder();
@@ -26,3 +65,4 @@ public sealed class PdfPageLayoutTests
         Assert.False(PdfPageLayout.NeedsPositionedLayout(pdf.GetPage(1)));
     }
 }
+
