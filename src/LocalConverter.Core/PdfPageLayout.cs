@@ -72,7 +72,10 @@ internal sealed record PdfPageLayout(Page Page, IReadOnlyList<PdfLayoutLine> Lin
         return tables;
     }
 
-    internal static bool NeedsPositionedLayout(Page page) => page.Rotation.Value == 0 &&
+    internal static bool CanPosition(Page page) => page.Rotation.Value == 0 &&
+        page.Letters.All(letter => (int)letter.RenderingMode < 3);
+
+    internal static bool NeedsPositionedLayout(Page page) => CanPosition(page) &&
         (page.Paths.Count(path => path.IsFilled) >= 12 ||
          page.Paths.Count(path => path.Any(subpath => subpath.Commands.Any(command =>
              command is PdfSubpath.CubicBezierCurve or PdfSubpath.QuadraticBezierCurve))) >= 4);

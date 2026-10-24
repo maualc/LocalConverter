@@ -134,6 +134,8 @@ public sealed class PdfPageLayoutTests
             using (var graphics = PdfGraphicsDocument.Create(source, CancellationToken.None))
             {
                 graphicsPath = graphics.Path;
+                using (var hidden = PdfDocument.Open(graphicsPath))
+                    Assert.False(PdfPageLayout.CanPosition(hidden.GetPage(1)));
                 using var pages = PdfPageRenderer.Render(graphicsPath, [0], 72).GetEnumerator();
                 Assert.True(pages.MoveNext());
                 using var bitmap = pages.Current;

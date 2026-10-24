@@ -45,7 +45,7 @@ internal static class PdfDocxConverter
         var graphicsDpi = positioned ? Math.Clamp((int)(4096 * 72 / pdf.GetPages()
             .Max(page => Math.Max(page.Width, page.Height))), 1, 180) : 180;
         using var graphicsPages = graphicsDocument is null ? null : PdfPageRenderer.Render(graphicsDocument.Path,
-            pdf.GetPages().Where(page => page.Rotation.Value == 0).Select(page => page.Number - 1), graphicsDpi).GetEnumerator();
+            pdf.GetPages().Where(PdfPageLayout.CanPosition).Select(page => page.Number - 1), graphicsDpi).GetEnumerator();
         using var docx = WordprocessingDocument.Create(destination, WordprocessingDocumentType.Document);
         var main = docx.AddMainDocumentPart();
         main.Document = new Document(new Body());
@@ -76,7 +76,7 @@ internal static class PdfDocxConverter
                     new Run(CreateImage(main, picture, width, height, drawingId++)));
                 body.Append(paragraph);
             }
-            else if (positioned && page.Rotation.Value == 0)
+            else if (positioned && PdfPageLayout.CanPosition(page))
             {
                 if (graphicsPages is null || !graphicsPages.MoveNext())
                     throw new InvalidDataException("The PDF graphics layer could not be rendered.");
@@ -86,7 +86,7 @@ internal static class PdfDocxConverter
             }
             else WriteEditablePage(page, main, body, scale, width, listState, ref drawingId, cancellationToken);
 
-            var section = SectionFor(width, height, mode == PdfDocxMode.Visual || positioned && page.Rotation.Value == 0);
+            var section = SectionFor(width, height, mode == PdfDocxMode.Visual || positioned && PdfPageLayout.CanPosition(page));
             if (index < pdf.NumberOfPages - 1)
             {
                 section.PrependChild(new SectionType { Val = SectionMarkValues.NextPage });
