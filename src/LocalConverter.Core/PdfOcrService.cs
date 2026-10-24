@@ -9,7 +9,8 @@ public static class PdfOcrService
     public static bool NeedsOcr(string source)
     {
         using var pdf = PdfDocument.Open(source);
-        return pdf.GetPages().Any(page => page.Letters.Count == 0);
+        // A truly blank or vector-only page has nothing for OCR to read.
+        return pdf.GetPages().Any(page => page.Letters.Count == 0 && page.GetImages().Any());
     }
 
     public static async Task CreateSearchableAsync(string source, string destination,

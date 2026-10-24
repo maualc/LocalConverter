@@ -174,6 +174,121 @@ public sealed class PdfDocxLayoutTests : IDisposable
         Assert.Empty(docx.MainDocumentPart.ImageParts);
     }
 
+    [Fact]
+    public async Task BlankPageBetweenTextPagesKeepsThreeSections()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        builder.AddPage(PageSize.A4).AddText("Before blank page", 12, new PdfPoint(54, 770), font);
+        builder.AddPage(PageSize.A4);
+        builder.AddPage(PageSize.A4).AddText("After blank page", 12, new PdfPoint(54, 770), font);
+        var source = SavePdf("blank-middle-page.pdf", builder);
+
+        var result = await ConversionService.ConvertAsync(source, "docx");
+        SaveQa(source, result);
+        using var docx = WordprocessingDocument.Open(result, false);
+        AssertValid(docx);
+        var body = docx.MainDocumentPart!.Document!.Body!;
+        Assert.Equal(3, body.Descendants<W.SectionProperties>().Count());
+        Assert.Equal(1, body.InnerText.Split("Before blank page", StringSplitOptions.None).Length - 1);
+        Assert.Equal(1, body.InnerText.Split("After blank page", StringSplitOptions.None).Length - 1);
+        Assert.True(body.ChildElements.ToList().FindIndex(element => element.InnerText.Contains("Before blank page")) <
+                    body.ChildElements.ToList().FindIndex(element => element.InnerText.Contains("After blank page")));
+    }
+
+    [Theory]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public async Task RotatedPagePreservesTextAndPageDimensions(int rotation)
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var page = builder.AddPage(PageSize.A4);
+        page.SetRotation(new PageRotationDegrees(rotation));
+        page.AddText("Rotated page content", 14, new PdfPoint(54, 700), font);
+        var source = SavePdf($"rotated-{rotation}-page.pdf", builder);
+        using var pdf = PdfDocument.Open(source);
+        var expected = pdf.GetPage(1);
+
+        var result = await ConversionService.ConvertAsync(source, "docx");
+        SaveQa(source, result);
+        using var docx = WordprocessingDocument.Open(result, false);
+        AssertValid(docx);
+        Assert.Contains("Rotated page content", docx.MainDocumentPart!.Document!.InnerText);
+        var size = Assert.Single(docx.MainDocumentPart.Document.Descendants<W.PageSize>());
+        Assert.InRange(Math.Abs((long)size.Width!.Value - (long)Math.Round(expected.Width * 20)), 0, 1);
+        Assert.InRange(Math.Abs((long)size.Height!.Value - (long)Math.Round(expected.Height * 20)), 0, 1);
+    }
+
+    [Fact]
+    public async Task SparseTableKeepsEmptyCellAndMultilineCell()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var page = builder.AddPage(PageSize.A4);
+        for (var row = 0; row < 2; row++)
+        for (var column = 0; column < 2; column++)
+            page.DrawRectangle(new PdfPoint(54 + column * 150, 650 - row * 70), 150, 70, 1, false);
+        page.AddText("Header A", 11, new PdfPoint(64, 695), font);
+        page.AddText("Header B", 11, new PdfPoint(214, 695), font);
+        page.AddText("Line one", 11, new PdfPoint(64, 625), font);
+        page.AddText("Line two", 11, new PdfPoint(64, 600), font);
+        var source = SavePdf("sparse-table.pdf", builder);
+
+        var result = await ConversionService.ConvertAsync(source, "docx");
+        SaveQa(source, result);
+        using var docx = WordprocessingDocument.Open(result, false);
+        AssertValid(docx);
+        var table = Assert.Single(docx.MainDocumentPart!.Document!.Descendants<W.Table>());
+        var rows = table.Elements<W.TableRow>().ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(["Header A", "Header B"], rows[0].Elements<W.TableCell>().Select(cell => cell.InnerText));
+        var bottom = rows[1].Elements<W.TableCell>().ToArray();
+        Assert.Equal(2, bottom.Length);
+        Assert.Equal(["Line one", "Line two"], bottom[0].Elements<W.Paragraph>().Select(p => p.InnerText));
+        Assert.Equal(string.Empty, bottom[1].InnerText);
+    }
+
+    [Fact]
+    public async Task OversizedPageScalesToWordLimitWithoutLosingText()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        builder.AddPage(2000, 1000).AddText("Large format drawing", 24, new PdfPoint(100, 900), font);
+        var source = SavePdf("oversized-page.pdf", builder);
+
+        var result = await ConversionService.ConvertAsync(source, "docx");
+        SaveQa(source, result);
+        using var docx = WordprocessingDocument.Open(result, false);
+        AssertValid(docx);
+        Assert.Contains("Large format drawing", docx.MainDocumentPart!.Document!.InnerText);
+        var size = Assert.Single(docx.MainDocumentPart.Document.Descendants<W.PageSize>());
+        Assert.Equal((uint)31680, size.Width!.Value);
+        Assert.Equal((uint)15840, size.Height!.Value);
+    }
+
+    [Fact]
+    public async Task DecorativeShapesDoNotDuplicateTextOrCreateTables()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var page = builder.AddPage(PageSize.A4);
+        page.SetStrokeColor(20, 80, 160);
+        page.DrawLine(new PdfPoint(54, 720), new PdfPoint(450, 720), 2);
+        page.DrawCircle(new PdfPoint(80, 650), 18, 2, false);
+        page.AddText("Caption beside decoration", 12, new PdfPoint(120, 645), font);
+        var source = SavePdf("decorative-shapes.pdf", builder);
+
+        var result = await ConversionService.ConvertAsync(source, "docx");
+        SaveQa(source, result);
+        using var docx = WordprocessingDocument.Open(result, false);
+        AssertValid(docx);
+        var body = docx.MainDocumentPart!.Document!.Body!;
+        Assert.Equal("Caption beside decoration", body.InnerText);
+        Assert.Empty(body.Descendants<W.Table>());
+    }
+
     private string SavePdf(string name, PdfDocumentBuilder builder)
     {
         var path = Path.Combine(_folder, name);

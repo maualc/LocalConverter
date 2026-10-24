@@ -138,7 +138,7 @@ internal static class PdfDocxConverter
             switch (item.Value)
             {
                 case LineItem line:
-                    var paragraph = WriteLine(line, scale, previousBottom, listLeft);
+                    var paragraph = WriteLine(line, scale, previousBottom, listLeft, page.Rotation.Value != 0);
                     body.Append(paragraph);
                     previousBottom = Math.Min(previousBottom, line.Bounds.Bottom);
                     break;
@@ -169,9 +169,12 @@ internal static class PdfDocxConverter
         if (items.Count == 0) body.Append(new Paragraph());
     }
 
-    private static Paragraph WriteLine(LineItem line, double scale, double previousBottom, double listLeft)
+    private static Paragraph WriteLine(LineItem line, double scale, double previousBottom, double listLeft, bool rotatedPage)
     {
-        var words = line.Words.OrderBy(word => word.BoundingBox.Left).ToArray();
+        // Bounding-box X reverses or interleaves words on pages with /Rotate.
+        var words = rotatedPage
+            ? line.Words.OrderBy(word => word.Letters.Min(letter => letter.TextSequence)).ToArray()
+            : line.Words.OrderBy(word => word.BoundingBox.Left).ToArray();
         var text = string.Join(" ", words.Select(word => word.Text.Trim()));
         var first = words[0];
         var listKind = ListKind(text, first.Text.Trim());

@@ -69,7 +69,7 @@ dotnet test LocalConverter.slnx --configuration Release
 
 The document, media and OCR conversion tests run when their environment variables point to local copies of the engines. PDF operation tests use the qpdf binary prepared by `prepare-pdf-engine.ps1`. The Windows UI tests cover the start screen, PDF navigation, and conversion outputs. `test-shell.ps1` loads the Explorer extension directly, checks the submenu (including PDF and MP4 input), and verifies a background image conversion without changing Explorer registration.
 
-The PDF-to-DOCX layout tests generate local reference PDFs covering numbered and nested lists, mixed color and font styles, bordered tables, two-column reading order, colored boxes, illustrations, multiple pages, and a scanned page. Set `LOCALCONVERTER_LAYOUT_QA_DIR` to an output directory when running those tests to retain the source PDFs and converted DOCX files for visual comparison. The tests also validate the generated WordprocessingML structure.
+The PDF-to-DOCX layout tests generate local reference PDFs covering numbered and nested lists, mixed color and font styles, bordered and sparse tables, two-column reading order, colored boxes, illustrations, multiple pages, blank pages, page rotation, oversized pages, decorative shapes, and a scanned page. Set `LOCALCONVERTER_LAYOUT_QA_DIR` to an output directory when running those tests to retain the source PDFs and converted DOCX files for visual comparison. The tests also validate the generated WordprocessingML structure.
 
 ## Windows integration
 
