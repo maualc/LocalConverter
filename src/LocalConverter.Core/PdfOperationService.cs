@@ -64,7 +64,17 @@ public static class PdfOperationService
         return false;
     }
 
-    public static async Task<IReadOnlyList<string>> ExecuteAsync(PdfJob job, CancellationToken cancellationToken = default)
+    public static async Task<IReadOnlyList<string>> ExecuteAsync(PdfJob job, CancellationToken cancellationToken = default) =>
+        (await ExecuteDetailedAsync(job, cancellationToken)).Paths;
+
+    public static async Task<PdfOperationResult> ExecuteDetailedAsync(PdfJob job, CancellationToken cancellationToken = default)
+    {
+        using var warnings = new WarningScope();
+        var paths = await ExecuteCoreAsync(job, cancellationToken);
+        return new PdfOperationResult(paths, warnings.Warnings.ToArray());
+    }
+
+    private static async Task<IReadOnlyList<string>> ExecuteCoreAsync(PdfJob job, CancellationToken cancellationToken)
     {
         if (job.Inputs.Count == 0 || job.Inputs.Any(path => !File.Exists(path)))
             throw new FileNotFoundException(PdfText.T("Selecciona archivos de entrada existentes.", "Select existing input files."));
@@ -236,8 +246,10 @@ public static class PdfOperationService
             cancellationToken.ThrowIfCancellationRequested();
             foreach (var result in results)
             {
-                var destination = multi ? AvailablePath(job.Destination, Path.GetFileName(result)) : job.Destination;
-                File.Move(result, destination);
+                var destination = multi
+                    ? MoveToAvailablePath(result, job.Destination, Path.GetFileName(result))
+                    : job.Destination;
+                if (!multi) File.Move(result, destination);
                 committed.Add(destination);
             }
             return committed;
@@ -278,16 +290,15 @@ public static class PdfOperationService
     private static Task SelectPagesAsync(string source, IEnumerable<int> pages, string output, CancellationToken cancellationToken) =>
         RunQpdfAsync([source, "--pages", ".", PdfPageSelection.ToQpdfRange(pages), "--", output], cancellationToken);
 
-    private static string AvailablePath(string folder, string fileName)
+    private static string MoveToAvailablePath(string source, string folder, string fileName)
     {
-        var path = Path.Combine(folder, fileName);
-        if (!File.Exists(path)) return path;
         var stem = Path.GetFileNameWithoutExtension(fileName);
         var extension = Path.GetExtension(fileName);
-        for (var index = 1; index < 10000; index++)
+        for (var index = 0; index < 10000; index++)
         {
-            path = Path.Combine(folder, $"{stem} ({index}){extension}");
-            if (!File.Exists(path)) return path;
+            var path = Path.Combine(folder, index == 0 ? fileName : $"{stem} ({index}){extension}");
+            try { File.Move(source, path); return path; }
+            catch (IOException) when (File.Exists(path)) { }
         }
         throw new IOException(PdfText.T("No hay ningún nombre de salida libre.", "No free output filename is available."));
     }

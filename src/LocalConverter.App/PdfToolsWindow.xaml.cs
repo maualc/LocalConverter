@@ -696,8 +696,12 @@ public partial class PdfToolsWindow : Window
             UpdateState();
             BusyBar.Visibility = Visibility.Visible;
             StatusText.Text = PdfUiText.T("Procesando…", "Processing…");
-            var results = await PdfOperationService.ExecuteAsync(job, _cancellation.Token);
-            StatusText.Text = PdfUiText.Success(results.Count) + Environment.NewLine + string.Join(Environment.NewLine, results.Take(3));
+            var results = await PdfOperationService.ExecuteDetailedAsync(job, _cancellation.Token);
+            StatusText.Text = PdfUiText.Success(results.Paths.Count) + Environment.NewLine +
+                string.Join(Environment.NewLine, results.Paths.Take(3));
+            if (results.Warnings.Count > 0)
+                StatusText.Text += Environment.NewLine + AppText.Warning + ": " +
+                    string.Join("; ", results.Warnings.Select(w => w.Message));
         }
         catch (OperationCanceledException) { StatusText.Text = PdfUiText.T("Cancelado.", "Cancelled."); }
         catch (Exception ex) { StatusText.Text = ex.Message; }

@@ -83,6 +83,16 @@ public static class PdfOcrService
                             cancellationToken, TimeSpan.FromMinutes(2));
                         var textPage = baseName + ".pdf";
                         if (result.ExitCode != 0 || !File.Exists(textPage)) throw new InvalidDataException(AppText.OcrFailed);
+                        using (var recognized = PdfDocument.Open(textPage))
+                        {
+                            if (recognized.GetPage(1).Letters.Count == 0)
+                            {
+                                WarningScope.Add("OCR_NO_TEXT", PdfText.T("No se reconoció texto en una página.",
+                                    "No text was recognized on one page."));
+                                AddBlankPage(overlay, page);
+                                continue;
+                            }
+                        }
                         var importedPage = PdfReader.Open(textPage, PdfDocumentOpenMode.Import);
                         imported.Add(importedPage);
                         overlay.AddPage(importedPage.Pages[0]);

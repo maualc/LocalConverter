@@ -24,13 +24,17 @@ public partial class App : Application
         try
         {
             var result = await ExplorerConversionService.ConvertAsync(selectionFile, target);
-            if (result.Failures.Count > 0)
+            if (result.Failures.Count > 0 || result.Warnings.Count > 0)
             {
                 var details = string.Join(Environment.NewLine,
                     result.Failures.Take(10).Select(f => $"{f.FileName}: {f.Message}"));
                 if (result.Failures.Count > 10)
                     details += Environment.NewLine + string.Format(AppText.MoreErrors, result.Failures.Count - 10);
-                MessageBox.Show(AppText.BatchErrors + Environment.NewLine + Environment.NewLine + details,
+                if (result.Warnings.Count > 0)
+                    details += Environment.NewLine + string.Join(Environment.NewLine,
+                        result.Warnings.Take(10).Select(w => AppText.Warning + ": " + w.Message));
+                MessageBox.Show((result.Failures.Count > 0 ? AppText.BatchErrors : AppText.Warning) +
+                    Environment.NewLine + Environment.NewLine + details.Trim(),
                     "LocalConverter", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }

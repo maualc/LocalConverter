@@ -3,7 +3,10 @@ using System.Text.Json;
 namespace LocalConverter.Core;
 
 public sealed record ConversionFailure(string FileName, string Message);
-public sealed record ExplorerConversionResult(int Converted, IReadOnlyList<ConversionFailure> Failures);
+public sealed record ExplorerConversionResult(int Converted, IReadOnlyList<ConversionFailure> Failures)
+{
+    public IReadOnlyList<ConversionWarning> Warnings { get; init; } = [];
+}
 
 public static class ExplorerConversionService
 {
@@ -14,6 +17,7 @@ public static class ExplorerConversionService
             throw new ArgumentException("Invalid conversion target.", nameof(target));
         var paths = JsonSerializer.Deserialize<string[]>(await File.ReadAllTextAsync(selectionFile)) ?? [];
         var failures = new List<ConversionFailure>();
+        var warnings = new List<ConversionWarning>();
         var converted = 0;
 
         foreach (var path in paths.Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -21,7 +25,11 @@ public static class ExplorerConversionService
             if (!ConversionCatalog.CanConvert(path, target)) continue;
             try
             {
-                await ConversionService.ConvertAsync(path, target);
+                var result = await ConversionService.ConvertDetailedAsync(path, target);
+                warnings.AddRange(result.Warnings.Select(warning => warning with
+                {
+                    Message = Path.GetFileName(path) + ": " + warning.Message
+                }));
                 converted++;
             }
             catch (Exception ex)
@@ -30,7 +38,7 @@ public static class ExplorerConversionService
             }
         }
 
-        return new ExplorerConversionResult(converted, failures);
+        return new ExplorerConversionResult(converted, failures) { Warnings = warnings };
     }
 
     public static string FriendlyError(Exception ex) => ex switch
