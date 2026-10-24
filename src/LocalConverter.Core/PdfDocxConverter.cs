@@ -41,6 +41,7 @@ internal static class PdfDocxConverter
         main.Document = new Document(new Body());
         if (mode == PdfDocxMode.Editable) AddNumbering(main);
         var body = main.Document.Body!;
+        var listState = new ListNumberingState(main);
         uint drawingId = 1;
         for (var index = 0; index < pdf.NumberOfPages; index++)
         {
@@ -59,7 +60,7 @@ internal static class PdfDocxConverter
                     new Run(CreateImage(main, picture, width, height, drawingId++)));
                 body.Append(paragraph);
             }
-            else WriteEditablePage(page, main, body, scale, width, ref drawingId, cancellationToken);
+            else WriteEditablePage(page, main, body, scale, width, listState, ref drawingId, cancellationToken);
 
             var section = SectionFor(width, height, mode == PdfDocxMode.Visual);
             if (index < pdf.NumberOfPages - 1)
@@ -76,7 +77,7 @@ internal static class PdfDocxConverter
     }
 
     private static void WriteEditablePage(Page page, MainDocumentPart main, Body body, double scale,
-        double pageWidth, ref uint drawingId, CancellationToken cancellationToken)
+        double pageWidth, ListNumberingState listState, ref uint drawingId, CancellationToken cancellationToken)
     {
         var words = page.GetWords(NearestNeighbourWordExtractor.Instance)
             .Where(word => !string.IsNullOrWhiteSpace(word.Text)).ToArray();
@@ -138,11 +139,12 @@ internal static class PdfDocxConverter
             switch (item.Value)
             {
                 case LineItem line:
-                    var paragraph = WriteLine(line, scale, previousBottom, listLeft, page.Rotation.Value != 0);
+                    var paragraph = WriteLine(line, scale, previousBottom, listLeft, page.Rotation.Value != 0, listState);
                     body.Append(paragraph);
                     previousBottom = Math.Min(previousBottom, line.Bounds.Bottom);
                     break;
                 case TableItem table:
+                    listState.Break();
                     var tableGap = Math.Max(0, previousBottom - table.Top);
                     if (tableGap > 2)
                         body.Append(new Paragraph(new ParagraphProperties(new SpacingBetweenLines
@@ -151,6 +153,7 @@ internal static class PdfDocxConverter
                     previousBottom = Math.Min(previousBottom, table.Bottom);
                     break;
                 case ImageItem image:
+                    listState.Break();
                     using (var picture = new MemoryStream(image.Png))
                     {
                         var imageGap = Math.Max(0, previousBottom - image.Bounds.Top);
@@ -169,7 +172,8 @@ internal static class PdfDocxConverter
         if (items.Count == 0) body.Append(new Paragraph());
     }
 
-    private static Paragraph WriteLine(LineItem line, double scale, double previousBottom, double listLeft, bool rotatedPage)
+    private static Paragraph WriteLine(LineItem line, double scale, double previousBottom, double listLeft,
+        bool rotatedPage, ListNumberingState listState)
     {
         // Bounding-box X reverses or interleaves words on pages with /Rotate.
         var words = rotatedPage
@@ -178,6 +182,8 @@ internal static class PdfDocxConverter
         var text = string.Join(" ", words.Select(word => word.Text.Trim()));
         var first = words[0];
         var listKind = ListKind(text, first.Text.Trim());
+        var marker = first.Text.Trim();
+        if (listKind == 2 && !TryNumberMarker(marker, out _, out _)) listKind = 0;
         var props = new ParagraphProperties();
         var indent = Math.Max(0, (line.Bounds.Left - 18) * 20 * scale);
         var gap = Math.Max(0, previousBottom - line.Bounds.Top);
@@ -186,11 +192,13 @@ internal static class PdfDocxConverter
         if (listKind != 0)
         {
             var level = Math.Clamp((int)Math.Round((line.Bounds.Left - listLeft) / 24), 0, 2);
+            var numberingId = listKind == 1 ? 1 : listState.ForNumber(marker, level);
             props.Append(new NumberingProperties(new NumberingLevelReference { Val = level },
-                new NumberingId { Val = listKind }));
+                new NumberingId { Val = numberingId }));
             // The visible marker is supplied by Word's numbering definition.
             words = words.Skip(1).ToArray();
         }
+        else listState.Break();
         if (line.Container is { } box)
         {
             var borders = new ParagraphBorders();
@@ -213,19 +221,19 @@ internal static class PdfDocxConverter
         {
             var word = words[i];
             if (i > 0) paragraph.Append(new Run(new Text(" ") { Space = SpaceProcessingModeValues.Preserve }));
-            foreach (var run in StyledRuns(word)) paragraph.Append(run);
+            foreach (var run in StyledRuns(word, scale)) paragraph.Append(run);
         }
         if (words.Length == 0) paragraph.Append(new Run(new Text(string.Empty)));
         return paragraph;
     }
 
-    private static IEnumerable<Run> StyledRuns(Word word)
+    private static IEnumerable<Run> StyledRuns(Word word, double scale)
     {
         var value = word.Text.Trim();
         var letters = word.Letters.Where(letter => !string.IsNullOrWhiteSpace(letter.Value)).ToArray();
         if (letters.Length == 0 || string.Concat(letters.Select(letter => letter.Value)) != value)
         {
-            yield return StyledRun(value, word.Letters.FirstOrDefault());
+            yield return StyledRun(value, word.Letters.FirstOrDefault(), scale);
             yield break;
         }
         var current = new System.Text.StringBuilder();
@@ -236,28 +244,30 @@ internal static class PdfDocxConverter
             var key = new StyleKey(letter.FontName ?? string.Empty, letter.PointSize, Rgb(letter.Color));
             if (previous is not null && previous != key)
             {
-                yield return StyledRun(current.ToString(), representative);
+                yield return StyledRun(current.ToString(), representative, scale);
                 current.Clear();
             }
             if (current.Length == 0) representative = letter;
             current.Append(letter.Value);
             previous = key;
         }
-        if (current.Length > 0) yield return StyledRun(current.ToString(), representative);
+        if (current.Length > 0) yield return StyledRun(current.ToString(), representative, scale);
     }
 
-    private static Run StyledRun(string text, Letter? letter)
+    private static Run StyledRun(string text, Letter? letter, double scale)
     {
         var run = new Run();
         if (letter is not null)
         {
             var props = new RunProperties();
             var font = letter.FontName ?? string.Empty;
+            var family = ResolveFontFamily(font);
+            if (!string.IsNullOrEmpty(family)) props.Append(new RunFonts { Ascii = family, HighAnsi = family });
             if (font.Contains("Bold", StringComparison.OrdinalIgnoreCase)) props.Append(new Bold());
             if (font.Contains("Italic", StringComparison.OrdinalIgnoreCase) || font.Contains("Oblique", StringComparison.OrdinalIgnoreCase))
                 props.Append(new Italic());
             if (Rgb(letter.Color) is { } color) props.Append(new Color { Val = color });
-            var size = Math.Clamp((int)Math.Round(letter.PointSize * 2), 12, 144);
+            var size = Math.Clamp((int)Math.Round(letter.PointSize * scale * 2), 2, 3276);
             props.Append(new FontSize { Val = size.ToString(CultureInfo.InvariantCulture) });
             run.Append(props);
         }
@@ -265,11 +275,84 @@ internal static class PdfDocxConverter
         return run;
     }
 
+    private static string ResolveFontFamily(string raw)
+    {
+        var name = Regex.Replace(raw, @"^[A-Z]{6}\+", "");
+        name = Regex.Replace(name, @"(?i)([-,](Bold|Italic|Oblique|Regular|Medium))+$", "");
+        if (name.StartsWith("Helvetica", StringComparison.OrdinalIgnoreCase)) return "Arial";
+        if (name.StartsWith("Times", StringComparison.OrdinalIgnoreCase)) return "Times New Roman";
+        if (name.StartsWith("Courier", StringComparison.OrdinalIgnoreCase)) return "Courier New";
+        return name.Trim();
+    }
+
     private static int ListKind(string text, string firstWord)
     {
         if (firstWord is "•" or "●" or "◦" or "▪" or "■" or "-" or "–" or "·" ||
             text.StartsWith("• ", StringComparison.Ordinal) || text.StartsWith("- ", StringComparison.Ordinal)) return 1;
         return NumberPrefix.IsMatch(text) ? 2 : 0;
+    }
+
+    private enum NumberStyle { Decimal, LowerLetter, UpperLetter }
+
+    private static bool TryNumberMarker(string marker, out int start, out NumberStyle style)
+    {
+        var match = Regex.Match(marker, @"^(\d{1,3}|[a-zA-Z])[.)]$");
+        style = NumberStyle.Decimal;
+        start = 0;
+        if (!match.Success) return false;
+        var value = match.Groups[1].Value;
+        if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out start))
+            return start > 0;
+        style = char.IsUpper(value[0]) ? NumberStyle.UpperLetter : NumberStyle.LowerLetter;
+        start = char.ToLowerInvariant(value[0]) - 'a' + 1;
+        return true;
+    }
+
+    private sealed class ListNumberingState(MainDocumentPart main)
+    {
+        private int _nextId = 3;
+        private int _currentId = 2;
+        private int _nextValue;
+        private int _level;
+        private NumberStyle _style;
+        private bool _continuous;
+        private bool _firstDecimal = true;
+
+        public void Break() => _continuous = false;
+
+        public int ForNumber(string marker, int level)
+        {
+            if (!TryNumberMarker(marker, out var start, out var style)) throw new ArgumentException(nameof(marker));
+            if (_continuous && _style == style && _level == level && _nextValue == start)
+            {
+                _nextValue++;
+                return _currentId;
+            }
+            if (_firstDecimal && style == NumberStyle.Decimal && start == 1 && level == 0)
+            {
+                _currentId = 2;
+            }
+            else
+            {
+                _currentId = _nextId++;
+                var abstractId = style switch
+                {
+                    NumberStyle.LowerLetter => 3,
+                    NumberStyle.UpperLetter => 4,
+                    _ => 2
+                };
+                var instance = new NumberingInstance(new AbstractNumId { Val = abstractId },
+                    new LevelOverride(new StartOverrideNumberingValue { Val = start }) { LevelIndex = level })
+                { NumberID = _currentId };
+                main.NumberingDefinitionsPart!.Numbering!.Append(instance);
+            }
+            _style = style;
+            if (style == NumberStyle.Decimal) _firstDecimal = false;
+            _level = level;
+            _nextValue = start + 1;
+            _continuous = true;
+            return _currentId;
+        }
     }
 
     private static void AddNumbering(MainDocumentPart main)
@@ -284,6 +367,14 @@ internal static class PdfDocxConverter
             NumberLevel(0, NumberFormatValues.Decimal, "%1."),
             NumberLevel(1, NumberFormatValues.LowerLetter, "%2."),
             NumberLevel(2, NumberFormatValues.LowerRoman, "%3.")) { AbstractNumberId = 2 });
+        numbering.Append(new AbstractNum(new MultiLevelType { Val = MultiLevelValues.Multilevel },
+            NumberLevel(0, NumberFormatValues.LowerLetter, "%1."),
+            NumberLevel(1, NumberFormatValues.LowerLetter, "%2."),
+            NumberLevel(2, NumberFormatValues.LowerLetter, "%3.")) { AbstractNumberId = 3 });
+        numbering.Append(new AbstractNum(new MultiLevelType { Val = MultiLevelValues.Multilevel },
+            NumberLevel(0, NumberFormatValues.UpperLetter, "%1."),
+            NumberLevel(1, NumberFormatValues.UpperLetter, "%2."),
+            NumberLevel(2, NumberFormatValues.UpperLetter, "%3.")) { AbstractNumberId = 4 });
         numbering.Append(new NumberingInstance(new AbstractNumId { Val = 1 }) { NumberID = 1 },
             new NumberingInstance(new AbstractNumId { Val = 2 }) { NumberID = 2 });
         part.Numbering = numbering;
@@ -379,7 +470,7 @@ internal static class PdfDocxConverter
                     {
                         if (paragraph.ChildElements.Count > 0)
                             paragraph.Append(new Run(new Text(" ") { Space = SpaceProcessingModeValues.Preserve }));
-                        foreach (var run in StyledRuns(word)) paragraph.Append(run);
+                        foreach (var run in StyledRuns(word, scale)) paragraph.Append(run);
                     }
                     paragraphs.Add(paragraph);
                 }

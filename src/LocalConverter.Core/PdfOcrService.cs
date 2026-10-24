@@ -25,7 +25,9 @@ public static class PdfOcrService
             foreach (var page in pdf.GetPages())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (page.GetImages().Any()) return true;
+                var imageArea = page.GetImages().Sum(image => image.BoundingBox.Width * image.BoundingBox.Height);
+                if (imageArea > 0 && (page.Letters.Count == 0 || imageArea >= page.Width * page.Height * 0.05))
+                    return true;
             }
             return false;
         }, cancellationToken);

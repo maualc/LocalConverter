@@ -49,6 +49,31 @@ public sealed class PdfDocxLayoutTests : IDisposable
     }
 
     [Fact]
+    public async Task NumberedListsKeepInitialValueAndRestartAfterOrdinaryText()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var page = builder.AddPage(PageSize.A4);
+        page.AddText("5. Fifth", 12, new PdfPoint(54, 770), font);
+        page.AddText("6. Sixth", 12, new PdfPoint(54, 745), font);
+        page.AddText("A paragraph", 12, new PdfPoint(54, 705), font);
+        page.AddText("1. Restarted", 12, new PdfPoint(54, 665), font);
+        var result = await ConversionService.ConvertAsync(SavePdf("restarts.pdf", builder), "docx");
+        using var docx = WordprocessingDocument.Open(result, false);
+        AssertValid(docx);
+        var paragraphs = docx.MainDocumentPart!.Document!.Descendants<W.Paragraph>()
+            .Where(p => p.ParagraphProperties?.NumberingProperties is not null).ToArray();
+        Assert.Equal(3, paragraphs.Length);
+        var ids = paragraphs.Select(p => p.ParagraphProperties!.NumberingProperties!.NumberingId!.Val!.Value).ToArray();
+        Assert.Equal(ids[0], ids[1]);
+        Assert.NotEqual(ids[1], ids[2]);
+        var instances = docx.MainDocumentPart.NumberingDefinitionsPart!.Numbering!
+            .Elements<W.NumberingInstance>().ToDictionary(item => item.NumberID!.Value);
+        Assert.Equal(5, instances[ids[0]].Descendants<W.StartOverrideNumberingValue>().Single().Val!.Value);
+        Assert.Equal(1, instances[ids[2]].Descendants<W.StartOverrideNumberingValue>().Single().Val!.Value);
+    }
+
+    [Fact]
     public async Task MixedColorBoldAndItalicRemainSeparateRuns()
     {
         var builder = new PdfDocumentBuilder();
@@ -70,6 +95,8 @@ public sealed class PdfDocxLayoutTests : IDisposable
         AssertValid(docx);
         var runs = docx.MainDocumentPart!.Document!.Descendants<W.Run>().ToArray();
         Assert.Contains(runs, run => run.InnerText == "Red" && run.RunProperties?.Color?.Val?.Value == "B4141E");
+        Assert.Contains(runs, run => run.InnerText == "Red" && run.RunProperties?.RunFonts?.Ascii?.Value == "Arial"
+            && run.RunProperties.FontSize?.Val?.Value == "24");
         Assert.Contains(runs, run => run.InnerText == "Blue" && run.RunProperties?.Bold is not null &&
                                      run.RunProperties.Color?.Val?.Value == "0046A0");
         Assert.Contains(runs, run => run.InnerText == "Italic" && run.RunProperties?.Italic is not null);
