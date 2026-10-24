@@ -96,6 +96,7 @@ public static class PdfOperationService
         var workingRoot = multi ? job.Destination : Path.GetDirectoryName(Path.GetFullPath(job.Destination))!;
         var workspace = Path.Combine(workingRoot, ".localconverter-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workspace);
+        using var responseWorkspace = QpdfTool.UseWorkspace(workspace);
         var committed = new List<string>();
         try
         {

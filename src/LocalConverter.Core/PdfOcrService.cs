@@ -53,6 +53,7 @@ public static class PdfOcrService
         var workspace = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destination))!,
             ".localconverter-ocr-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workspace);
+        using var responseWorkspace = QpdfTool.UseWorkspace(workspace);
         try
         {
             using var sourcePdf = PdfDocument.Open(source);

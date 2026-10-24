@@ -6,6 +6,15 @@ internal sealed record QpdfResult(string Output, string? Warning);
 
 internal static class QpdfTool
 {
+    private static readonly AsyncLocal<string?> CurrentWorkspace = new();
+
+    internal static IDisposable UseWorkspace(string path)
+    {
+        var previous = CurrentWorkspace.Value;
+        CurrentWorkspace.Value = path;
+        return new WorkspaceScope(previous);
+    }
+
     internal static bool IsSuccessfulExitCode(int code) => code is 0 or 3;
 
     internal static async Task<QpdfResult> RunAsync(IEnumerable<string> arguments, CancellationToken cancellationToken)
@@ -21,6 +30,7 @@ internal static class QpdfTool
             || argument.StartsWith("--encryption-file-password=", StringComparison.Ordinal) || argument == "--encrypt")
             || args.Sum(argument => argument.Length + 3) > 20_000;
         string? responseFile = null;
+        string? ownedDirectory = null;
         try
         {
             if (useResponseFile)
@@ -28,7 +38,9 @@ internal static class QpdfTool
                 if (args.Any(argument => argument.Contains('\n') || argument.Contains('\r')))
                     throw new ArgumentException(PdfText.T("Los argumentos PDF no pueden contener saltos de línea.",
                         "PDF arguments cannot contain line breaks."));
-                var folder = Path.Combine(Path.GetTempPath(), "LocalConverter");
+                var folder = CurrentWorkspace.Value;
+                if (folder is null)
+                    folder = ownedDirectory = Path.Combine(Path.GetTempPath(), "LocalConverter", "qpdf-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(folder);
                 responseFile = Path.Combine(folder, "qpdf-" + Guid.NewGuid().ToString("N") + ".args");
                 await File.WriteAllLinesAsync(responseFile, args, new UTF8Encoding(false), cancellationToken);
@@ -52,6 +64,12 @@ internal static class QpdfTool
         finally
         {
             if (responseFile is not null) { try { File.Delete(responseFile); } catch { } }
+            if (ownedDirectory is not null) { try { Directory.Delete(ownedDirectory); } catch { } }
         }
+    }
+
+    private sealed class WorkspaceScope(string? previous) : IDisposable
+    {
+        public void Dispose() => CurrentWorkspace.Value = previous;
     }
 }
