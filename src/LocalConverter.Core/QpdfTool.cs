@@ -41,13 +41,13 @@ internal static class QpdfTool
                 throw new InvalidDataException(passwordError
                     ? PdfText.T("La contraseña es incorrecta o falta.", "The password is missing or incorrect.")
                     : PdfText.T("No se pudo procesar el PDF. Comprueba que el archivo no esté dañado.",
-                        string.IsNullOrWhiteSpace(result.StandardError) ? "The PDF could not be processed." : result.StandardError.Trim()));
+                        "The PDF could not be processed. Check whether the file is damaged."));
             }
             if (result.ExitCode == 3)
                 WarningScope.Add("QPDF_WARNING", PdfText.T("qpdf procesó el PDF con advertencias; revisa el resultado.",
                     "qpdf processed the PDF with warnings; review the result."));
             return new QpdfResult(result.StandardOutput,
-                result.ExitCode == 3 ? result.StandardError.Trim() : null);
+                result.ExitCode == 3 ? "QPDF_WARNING" : null);
         }
         finally
         {

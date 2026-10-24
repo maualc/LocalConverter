@@ -30,16 +30,26 @@ internal static class ExternalProcess
         async Task<string> ReadAsync(StreamReader reader, Action<string>? onLine)
         {
             var captured = new StringBuilder();
-            while (await reader.ReadLineAsync() is { } line)
+            var line = new StringBuilder();
+            var buffer = new char[4096];
+            int count;
+            while ((count = await reader.ReadAsync(buffer.AsMemory())) > 0)
             {
                 Interlocked.Exchange(ref lastActivity, Stopwatch.GetTimestamp());
-                onLine?.Invoke(line);
                 if (captured.Length < MaxDiagnosticCharacters)
+                    captured.Append(buffer, 0, Math.Min(count, MaxDiagnosticCharacters - captured.Length));
+                if (onLine is null) continue;
+                for (var index = 0; index < count; index++)
                 {
-                    captured.Append(line[..Math.Min(line.Length, MaxDiagnosticCharacters - captured.Length)]);
-                    if (captured.Length < MaxDiagnosticCharacters) captured.AppendLine();
+                    if (buffer[index] == '\n')
+                    {
+                        onLine(line.ToString().TrimEnd('\r'));
+                        line.Clear();
+                    }
+                    else if (line.Length < 4096) line.Append(buffer[index]);
                 }
             }
+            if (line.Length > 0) onLine?.Invoke(line.ToString().TrimEnd('\r'));
             return captured.ToString();
         }
 
