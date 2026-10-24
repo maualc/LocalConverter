@@ -358,43 +358,12 @@ public static class PdfOperationService
     private static async Task<string> RunQpdfAsync(IEnumerable<string> arguments, CancellationToken cancellationToken)
     {
         var args = arguments.ToArray();
-        var path = Environment.GetEnvironmentVariable("LOCALCONVERTER_QPDF");
-        if (string.IsNullOrWhiteSpace(path)) path = Path.Combine(AppContext.BaseDirectory, "engine", "qpdf", "bin", "qpdf.exe");
-        if (!File.Exists(path)) throw new FileNotFoundException(PdfText.T("Falta el motor local de PDF. Reinstala LocalConverter.", "The local PDF engine is missing. Reinstall LocalConverter."), path);
-        var info = new ProcessStartInfo(path) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-        string? responseFile = null;
-        if (args.Any(argument => argument.StartsWith("--password=", StringComparison.Ordinal)
-            || argument.StartsWith("--encryption-file-password=", StringComparison.Ordinal) || argument == "--encrypt"))
-        {
-            var folder = Path.Combine(Path.GetTempPath(), "LocalConverter");
-            Directory.CreateDirectory(folder);
-            responseFile = Path.Combine(folder, "qpdf-" + Guid.NewGuid().ToString("N") + ".args");
-            if (args.Any(argument => argument.Contains('\n') || argument.Contains('\r')))
-                throw new ArgumentException(PdfText.T("Los argumentos PDF no pueden contener saltos de línea.", "PDF arguments cannot contain line breaks."));
-            await File.WriteAllLinesAsync(responseFile, args, new UTF8Encoding(false), cancellationToken);
-            info.ArgumentList.Add("@" + responseFile);
-        }
-        else foreach (var argument in args) info.ArgumentList.Add(argument);
-        try
-        {
-            using var process = Process.Start(info) ?? throw new IOException(PdfText.T("No se pudo iniciar el motor PDF.", "Could not start the PDF engine."));
-            var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
-            try { await process.WaitForExitAsync(cancellationToken); }
-            catch (OperationCanceledException) { if (!process.HasExited) process.Kill(entireProcessTree: true); throw; }
-            var output = await stdout;
-            var error = await stderr;
-            if (process.ExitCode != 0)
-            {
-                var passwordError = error.Contains("password", StringComparison.OrdinalIgnoreCase);
-                throw new InvalidDataException(passwordError
-                    ? PdfText.T("La contraseña es incorrecta o falta.", "The password is missing or incorrect.")
-                    : PdfText.T("No se pudo procesar el PDF. Comprueba que el archivo no esté dañado.",
-                        string.IsNullOrWhiteSpace(error) ? "The PDF could not be processed." : error.Trim()));
-            }
-            return output;
-        }
-        finally { if (responseFile is not null) { try { File.Delete(responseFile); } catch { } } }
+        var result = await QpdfTool.RunAsync(args, cancellationToken);
+        var output = args.LastOrDefault();
+        if (output?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true &&
+            (!File.Exists(output) || new FileInfo(output).Length == 0))
+            throw new InvalidDataException(PdfText.T("No se generó un PDF válido.", "A valid PDF was not generated."));
+        return result.Output;
     }
 
     private sealed class WindowsFontResolver : IFontResolver

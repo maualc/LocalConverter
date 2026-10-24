@@ -10,6 +10,14 @@ namespace LocalConverter.Tests;
 
 public sealed class PdfOperationTests : IDisposable
 {
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(3, true)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    public void QpdfWarningExitDoesNotCountAsFailure(int exitCode, bool expected) =>
+        Assert.Equal(expected, QpdfTool.IsSuccessfulExitCode(exitCode));
+
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "LocalConverterPdfTests", Guid.NewGuid().ToString("N"));
     private readonly string? _originalQpdf = Environment.GetEnvironmentVariable("LOCALCONVERTER_QPDF");
 
