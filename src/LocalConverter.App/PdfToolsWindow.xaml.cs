@@ -23,7 +23,8 @@ public partial class PdfToolsWindow : Window
     private readonly Dictionary<(string Path, long Modified, int Page, int Dpi), byte[]> _previewCache = [];
     private CancellationTokenSource? _previewCancellation;
     private CancellationTokenSource? _cancellation;
-    private Task<PdfOperationResult>? _operationTask;
+    private Task? _operationTask;
+    private readonly Dictionary<(string Path, long Modified), bool> _signatureCache = [];
     private bool _allowClose;
     private PdfAction _action = PdfAction.Merge;
     private bool _syncingSelection;
@@ -704,7 +705,31 @@ public partial class PdfToolsWindow : Window
                 throw new ArgumentException(PdfUiText.T("Selecciona páginas.", "Select pages."));
             if (action == PdfAction.Merge && _inputs.Count < 2)
                 throw new ArgumentException(PdfUiText.T("Añade al menos dos PDF.", "Add at least two PDFs."));
-            if (_inputs.Where(file => !file.IsImage).Any(file => PdfOperationService.MightContainSignatures(file.Path))
+            var selectedInputs = action is PdfAction.Merge or PdfAction.ImagesToPdf ? _inputs.ToArray() : [input];
+            var inputPasswords = selectedInputs.Select(file => file.Password).ToArray();
+            var rotation = RotationBox.SelectedIndex switch { 1 => 180, 2 => 270, _ => 90 };
+            if (!double.TryParse(CropBox.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var crop)) crop = -1;
+            var password = action == PdfAction.Unlock && !string.IsNullOrEmpty(PasswordBox.Password) ? PasswordBox.Password : input.Password;
+            var newPassword = NewPasswordBox.Password;
+            var watermark = WatermarkBox.Text;
+            var ocrOptions = action == PdfAction.Ocr
+                ? new OcrOptions(ForceOcrBox.IsChecked == true ? OcrMode.Force : OcrMode.Automatic) : null;
+            _cancellation = new CancellationTokenSource();
+            UpdateState();
+            StatusText.Text = PdfUiText.T("Analizando PDF…", "Analyzing PDF…");
+            var signatureInputs = selectedInputs.Where(file => !file.IsImage)
+                .Select(file => (file.Path, Modified: File.GetLastWriteTimeUtc(file.Path).Ticks)).ToArray();
+            var unknown = signatureInputs.Where(item => !_signatureCache.ContainsKey(item)).ToArray();
+            var scan = Task.Run(() => unknown.Select(item =>
+            {
+                _cancellation.Token.ThrowIfCancellationRequested();
+                return (item, Signed: PdfOperationService.MightContainSignatures(item.Path));
+            }).ToArray(), _cancellation.Token);
+            _operationTask = scan;
+            foreach (var result in await scan) _signatureCache[result.item] = result.Signed;
+            _cancellation.Token.ThrowIfCancellationRequested();
+            if (_allowClose) return;
+            if (signatureInputs.Any(item => _signatureCache[item])
                 && MessageBox.Show(this, PdfUiText.SignedWarning, PdfUiText.PdfTools, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
             var multi = PdfOperationService.IsMultiOutput(action);
@@ -721,25 +746,21 @@ public partial class PdfToolsWindow : Window
                 destination = picker.ShowDialog(this) == true ? picker.FileName : null;
             }
             if (destination is null) return;
+            _cancellation.Token.ThrowIfCancellationRequested();
             if (!multi && File.Exists(destination))
             {
                 MessageBox.Show(this, PdfUiText.Existing, PdfUiText.PdfTools, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            var rotation = RotationBox.SelectedIndex switch { 1 => 180, 2 => 270, _ => 90 };
-            if (!double.TryParse(CropBox.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var crop)) crop = -1;
-            var selectedInputs = action is PdfAction.Merge or PdfAction.ImagesToPdf ? _inputs.ToArray() : [input];
             var inputs = selectedInputs.Select(file => file.Path).ToArray();
-            var password = action == PdfAction.Unlock && !string.IsNullOrEmpty(PasswordBox.Password) ? PasswordBox.Password : input.Password;
-            var job = new PdfJob(action, inputs, destination, pages, groups, password, NewPasswordBox.Password, rotation, crop, WatermarkBox.Text,
-                selectedInputs.Select(file => file.Password).ToArray(),
-                action == PdfAction.Ocr ? new OcrOptions(ForceOcrBox.IsChecked == true ? OcrMode.Force : OcrMode.Automatic) : null);
-            _cancellation = new CancellationTokenSource();
-            UpdateState();
+            var job = new PdfJob(action, inputs, destination, pages, groups, password, newPassword, rotation, crop, watermark,
+                inputPasswords,
+                ocrOptions);
             BusyBar.Visibility = Visibility.Visible;
             StatusText.Text = PdfUiText.T("Procesando…", "Processing…");
-            _operationTask = PdfOperationService.ExecuteDetailedAsync(job, _cancellation.Token);
-            var results = await _operationTask;
+            var operation = PdfOperationService.ExecuteDetailedAsync(job, _cancellation.Token);
+            _operationTask = operation;
+            var results = await operation;
             StatusText.Text = PdfUiText.Success(results.Paths.Count) + Environment.NewLine +
                 string.Join(Environment.NewLine, results.Paths.Take(3));
             if (results.Warnings.Count > 0)
