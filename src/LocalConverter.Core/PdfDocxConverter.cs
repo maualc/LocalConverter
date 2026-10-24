@@ -41,6 +41,9 @@ internal static class PdfDocxConverter
             WarningScope.Add("DOCX_POSITIONED_LAYOUT", PdfText.T(
                 "El diseño usa cuadros de texto editables; los elementos gráficos se conservan como imágenes.",
                 "The layout uses editable text boxes; graphical elements are preserved as images."));
+        using var graphicsDocument = positioned ? PdfGraphicsDocument.Create(source, cancellationToken) : null;
+        using var graphicsPages = graphicsDocument is null ? null : PdfPageRenderer.Render(graphicsDocument.Path,
+            pdf.GetPages().Where(page => page.Rotation.Value == 0).Select(page => page.Number - 1), 180).GetEnumerator();
         using var docx = WordprocessingDocument.Create(destination, WordprocessingDocumentType.Document);
         var main = docx.AddMainDocumentPart();
         main.Document = new Document(new Body());
@@ -72,8 +75,13 @@ internal static class PdfDocxConverter
                 body.Append(paragraph);
             }
             else if (positioned && page.Rotation.Value == 0)
+            {
+                if (graphicsPages is null || !graphicsPages.MoveNext())
+                    throw new InvalidDataException("The PDF graphics layer could not be rendered.");
+                using var background = graphicsPages.Current;
                 PdfPositionedDocxWriter.Write(PdfPageLayout.Analyze(page, cancellationToken), main, body,
-                    scale, ref drawingId, cancellationToken);
+                    scale, background, ref drawingId, cancellationToken);
+            }
             else WriteEditablePage(page, main, body, scale, width, listState, ref drawingId, cancellationToken);
 
             var section = SectionFor(width, height, mode == PdfDocxMode.Visual || positioned && page.Rotation.Value == 0);

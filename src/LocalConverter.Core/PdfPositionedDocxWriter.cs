@@ -17,7 +17,7 @@ internal static class PdfPositionedDocxWriter
     private static string Pt(double value) => value.ToString("0.###", CultureInfo.InvariantCulture) + "pt";
 
     internal static void Write(PdfPageLayout layout, MainDocumentPart main, Body body, double scale,
-        ref uint drawingId, CancellationToken cancellationToken)
+        SKBitmap backgroundBitmap, ref uint drawingId, CancellationToken cancellationToken)
     {
         var page = layout.Page;
         var anchorParagraph = new Paragraph(new ParagraphProperties(new SpacingBetweenLines
@@ -25,7 +25,10 @@ internal static class PdfPositionedDocxWriter
         body.Append(anchorParagraph);
         if (page.Paths.Count > 0 || page.GetImages().Any())
         {
-            using var background = RenderGraphics(page, cancellationToken);
+            using var background = new MemoryStream();
+            using var encoded = backgroundBitmap.Encode(SKEncodedImageFormat.Png, 100);
+            encoded.SaveTo(background);
+            background.Position = 0;
             var drawing = PdfDocxConverter.CreateImage(main, background, page.Width * scale, page.Height * scale, drawingId++);
             var inline = drawing.GetFirstChild<DW.Inline>()!;
             var floating = new DW.Anchor(new DW.SimplePosition { X = 0, Y = 0 },
@@ -163,72 +166,5 @@ internal static class PdfPositionedDocxWriter
             previous = letter;
         }
         Flush();
-    }
-
-    private static MemoryStream RenderGraphics(Page page, CancellationToken cancellationToken)
-    {
-        // Render only graphics, never the source text: the text remains editable above this layer.
-        var pixelsPerPoint = Math.Min(2.5, 4096 / Math.Max(page.Width, page.Height));
-        using var bitmap = new SKBitmap(Math.Max(1, (int)Math.Ceiling(page.Width * pixelsPerPoint)),
-            Math.Max(1, (int)Math.Ceiling(page.Height * pixelsPerPoint)));
-        using var canvas = new SKCanvas(bitmap);
-        canvas.Clear(SKColors.Transparent);
-        canvas.Scale((float)pixelsPerPoint);
-        foreach (var path in page.Paths)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (path.IsClipping || (!path.IsFilled && !path.IsStroked)) continue;
-            using var drawing = SKPath.ParseSvgPathData(PathData(path, page.Height));
-            if (drawing is null) continue;
-            drawing.FillType = path.FillingRule == FillingRule.EvenOdd ? SKPathFillType.EvenOdd : SKPathFillType.Winding;
-            if (path.IsFilled)
-            {
-                using var paint = new SKPaint { Color = Color(path.FillColor), IsAntialias = true, Style = SKPaintStyle.Fill };
-                canvas.DrawPath(drawing, paint);
-            }
-            if (path.IsStroked)
-            {
-                using var paint = new SKPaint { Color = Color(path.StrokeColor), IsAntialias = true,
-                    Style = SKPaintStyle.Stroke, StrokeWidth = (float)Math.Max(0.1, path.LineWidth) };
-                canvas.DrawPath(drawing, paint);
-            }
-        }
-        foreach (var image in page.GetImages())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!image.TryGetPng(out var png)) continue;
-            using var decoded = SKBitmap.Decode(png);
-            if (decoded is null) continue;
-            var box = image.BoundingBox;
-            canvas.DrawBitmap(decoded, new SKRect((float)box.Left, (float)(page.Height - box.Top),
-                (float)box.Right, (float)(page.Height - box.Bottom)), new SKSamplingOptions());
-        }
-        using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100);
-        var stream = new MemoryStream();
-        encoded.SaveTo(stream);
-        stream.Position = 0;
-        return stream;
-    }
-
-    private static string PathData(UglyToad.PdfPig.Graphics.PdfPath path, double height)
-    {
-        var previous = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-            var svg = new StringBuilder();
-            foreach (var subpath in path)
-                foreach (var command in subpath.Commands) command.WriteSvg(svg, height);
-            return svg.ToString();
-        }
-        finally { CultureInfo.CurrentCulture = previous; }
-    }
-
-    private static SKColor Color(IColor? color)
-    {
-        if (color is null) return SKColors.Black;
-        var (r, g, b) = color.ToRGBValues();
-        return new SKColor((byte)Math.Clamp(Math.Round(r * 255), 0, 255),
-            (byte)Math.Clamp(Math.Round(g * 255), 0, 255), (byte)Math.Clamp(Math.Round(b * 255), 0, 255));
     }
 }

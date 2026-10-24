@@ -67,7 +67,53 @@ public sealed class PdfPageLayoutTests
                 using var stream = image.GetStream();
                 using var bitmap = SkiaSharp.SKBitmap.Decode(stream);
                 Assert.Contains(bitmap.Pixels, pixel => pixel.Alpha > 0 && pixel.Blue > pixel.Red);
+                // The title sits above every colored shape: its original glyphs must not remain in the background.
+                var ratio = bitmap.Width / 595.0;
+                for (var y = (int)(55 * ratio); y < (int)(75 * ratio); y++)
+                for (var x = (int)(50 * ratio); x < (int)(250 * ratio); x++)
+                    Assert.Equal(SkiaSharp.SKColors.White, bitmap.GetPixel(x, y));
             }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void GraphicsLayerHidesTextInsideImportedFormsAndCleansItsWorkspace()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "lc-form-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var builder = new PdfDocumentBuilder();
+            var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+            var originalPage = builder.AddPage(PageSize.A4);
+            originalPage.AddText("Nested text", 24, new PdfPoint(50, 750), font);
+            originalPage.SetTextAndFillColor(20, 100, 150);
+            originalPage.DrawRectangle(new PdfPoint(50, 600), 100, 100, 0, true);
+            var original = Path.Combine(folder, "original.pdf");
+            File.WriteAllBytes(original, builder.Build());
+            var source = Path.Combine(folder, "form.pdf");
+            using (var pdf = new PdfSharp.Pdf.PdfDocument())
+            {
+                var page = pdf.AddPage();
+                using var form = PdfSharp.Drawing.XPdfForm.FromFile(original);
+                using (var graphics = PdfSharp.Drawing.XGraphics.FromPdfPage(page))
+                    graphics.DrawImage(form, 0, 0);
+                pdf.Save(source);
+            }
+            using (var pdf = PdfDocument.Open(source)) Assert.Contains("Nested", pdf.GetPage(1).Text);
+            string graphicsPath;
+            using (var graphics = PdfGraphicsDocument.Create(source, CancellationToken.None))
+            {
+                graphicsPath = graphics.Path;
+                using var pages = PdfPageRenderer.Render(graphicsPath, [0], 72).GetEnumerator();
+                Assert.True(pages.MoveNext());
+                using var bitmap = pages.Current;
+                Assert.Contains(bitmap.Pixels, pixel => pixel.Blue > pixel.Red + 50);
+                Assert.DoesNotContain(bitmap.Pixels.Skip(bitmap.Width * 65).Take(bitmap.Width * 45),
+                    pixel => pixel.Red < 50 && pixel.Green < 50 && pixel.Blue < 50);
+            }
+            Assert.False(File.Exists(graphicsPath));
         }
         finally { Directory.Delete(folder, true); }
     }
