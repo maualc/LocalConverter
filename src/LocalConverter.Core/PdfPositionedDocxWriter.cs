@@ -45,34 +45,55 @@ internal static class PdfPositionedDocxWriter
         var tables = layout.FindAlignedTables();
         var tableLines = tables.SelectMany(table => table.Rows.SelectMany(row => row)).ToHashSet();
         var tableStarts = tables.ToDictionary(table => table.Rows[0][0]);
-        foreach (var line in layout.ReadingLines())
+        var reading = layout.ReadingLines().ToArray();
+        for (var index = 0; index < reading.Length; index++)
         {
+            var line = reading[index];
             cancellationToken.ThrowIfCancellationRequested();
             if (tableStarts.TryGetValue(line, out var table))
             {
-            var first = table.Rows[0][0];
-            var rowGap = table.Rows[0][0].Baseline - table.Rows[1][0].Baseline;
-            var height = (first.Baseline - table.Rows[^1][0].Baseline + rowGap) * scale + 30;
-            var content = new TextBoxContent(CreateTable(table, scale), new Paragraph());
-            anchorParagraph.Append(new Run(new Picture(Box(content, first.Left * scale,
-                (page.Height - first.Baseline - first.FontSize) * scale,
-                (table.Right - first.Left) * scale, height, drawingId++))));
+                var first = table.Rows[0][0];
+                var rowGap = table.Rows[0][0].Baseline - table.Rows[1][0].Baseline;
+                var tableHeight = (first.Baseline - table.Rows[^1][0].Baseline + rowGap) * scale + 30;
+                var content = new TextBoxContent(CreateTable(table, scale), new Paragraph());
+                anchorParagraph.Append(new Run(new Picture(Box(content, first.Left * scale,
+                    (page.Height - first.Baseline - first.FontSize) * scale,
+                    (table.Right - first.Left) * scale, tableHeight, drawingId++))));
             }
             if (tableLines.Contains(line)) continue;
+            var block = new List<PdfLayoutLine> { line };
+            while (index + 1 < reading.Length && !tableLines.Contains(reading[index + 1]) &&
+                CanJoin(block[^1], reading[index + 1]) && (block.Count < 2 ||
+                    Math.Abs((block[0].Baseline - block[1].Baseline) -
+                        (block[^1].Baseline - reading[index + 1].Baseline)) < 0.8))
+                block.Add(reading[++index]);
             var size = line.FontSize * scale;
             var left = line.Left * scale;
             var top = (page.Height - line.Baseline) * scale - size;
-            var width = Math.Min(page.Width * scale - left, line.Width * scale + size * 1.5);
+            var width = Math.Min(page.Width * scale - left, block.Max(item => item.Width) * scale + size * 1.5);
+            var lineHeight = block.Count > 1 ? (block[0].Baseline - block[1].Baseline) * scale : size * 1.3;
             var paragraph = new Paragraph(new ParagraphProperties(new SpacingBetweenLines
             {
-                Before = "0", After = "0", Line = Math.Max(1, (int)Math.Round(size * 26)).ToString(CultureInfo.InvariantCulture),
+                Before = "0", After = "0", Line = Math.Max(1, (int)Math.Round(lineHeight * 20)).ToString(CultureInfo.InvariantCulture),
                 LineRule = LineSpacingRuleValues.Exact
             }));
-            AppendText(paragraph, line, scale);
-            var shape = Box(new TextBoxContent(paragraph), left, top, width, Math.Max(30, size * 2), drawingId++);
+            foreach (var blockLine in block)
+            {
+                if (blockLine != line) paragraph.Append(new Run(new Break()));
+                AppendText(paragraph, blockLine, scale);
+            }
+            var height = (line.Baseline - block[^1].Baseline) * scale + Math.Max(30, size * 2);
+            var shape = Box(new TextBoxContent(paragraph), left, top, width, height, drawingId++);
             anchorParagraph.Append(new Run(new Picture(shape)));
         }
     }
+
+    private static bool CanJoin(PdfLayoutLine first, PdfLayoutLine second) =>
+        first.Container == second.Container && Math.Abs(first.Left - second.Left) < 1 &&
+        Math.Abs(first.FontSize - second.FontSize) < 0.1 &&
+        first.Letters[0].FontName == second.Letters[0].FontName &&
+        first.Baseline - second.Baseline > first.FontSize &&
+        first.Baseline - second.Baseline < first.FontSize * 2;
 
     private static V.Shape Box(TextBoxContent content, double left, double top, double width, double height, uint id) =>
         new(new V.TextBox(content) { Inset = "0,0,0,0" })

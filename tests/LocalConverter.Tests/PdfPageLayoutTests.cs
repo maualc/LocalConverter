@@ -29,7 +29,7 @@ public sealed class PdfPageLayoutTests
     }
 
     [Fact]
-    public async Task DesignedPagesKeepEditableTextAndGraphicsWithoutFlowTables()
+    public async Task DesignedPagesKeepEditableTextGraphicsAndAlignedTables()
     {
         var folder = Path.Combine(Path.GetTempPath(), "lc-design-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -44,6 +44,7 @@ public sealed class PdfPageLayoutTests
                 for (var shape = 0; shape < 12; shape++)
                     page.DrawRectangle(new PdfPoint(40 + shape % 3 * 170, 100 + shape / 3 * 150), 150, 120, 0, true);
                 page.AddText("Designed page " + (index + 1), 24, new PdfPoint(50, 770), font);
+                page.AddText("Second title line", 24, new PdfPoint(50, 740), font);
                 for (var row = 0; row < 4; row++)
                 for (var column = 0; column < 3; column++)
                     page.AddText($"Row{row} Col{column}", 9, new PdfPoint(50 + column * 170, 720 - row * 35), font);
@@ -58,6 +59,7 @@ public sealed class PdfPageLayoutTests
             Assert.Contains("Designed page 1", body.InnerText);
             Assert.Contains("Designed page 2", body.InnerText);
             Assert.Equal(4, body.Descendants<DocumentFormat.OpenXml.Wordprocessing.TextBoxContent>().Count());
+            Assert.Equal(2, body.Descendants<DocumentFormat.OpenXml.Wordprocessing.Break>().Count());
             Assert.Equal(2, docx.MainDocumentPart.ImageParts.Count());
             Assert.Equal(2, body.Descendants<DocumentFormat.OpenXml.Wordprocessing.Table>().Count());
             foreach (var image in docx.MainDocumentPart.ImageParts)
@@ -68,6 +70,24 @@ public sealed class PdfPageLayoutTests
             }
         }
         finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void ReadingOrderCompletesEachCardBeforeMovingToTheNext()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var page = builder.AddPage(PageSize.A4);
+        page.DrawRectangle(new PdfPoint(40, 600), 220, 160, 0, true);
+        page.DrawRectangle(new PdfPoint(300, 600), 220, 160, 0, true);
+        page.AddText("Left heading", 14, new PdfPoint(50, 730), font);
+        page.AddText("Right heading", 14, new PdfPoint(310, 730), font);
+        page.AddText("Left body", 10, new PdfPoint(50, 700), font);
+        page.AddText("Right body", 10, new PdfPoint(310, 700), font);
+        using var pdf = PdfDocument.Open(builder.Build());
+        var layout = PdfPageLayout.Analyze(pdf.GetPage(1), CancellationToken.None);
+        Assert.Equal(["Left heading", "Left body", "Right heading", "Right body"],
+            layout.ReadingLines().Select(line => line.Text));
     }
 
     [Fact]

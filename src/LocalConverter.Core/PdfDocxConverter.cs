@@ -37,6 +37,10 @@ internal static class PdfDocxConverter
             throw new PlatformNotSupportedException("PDF rendering is supported on Windows.");
         using var pdf = PdfDocument.Open(source);
         var positioned = mode == PdfDocxMode.Editable && pdf.GetPages().Any(PdfPageLayout.NeedsPositionedLayout);
+        if (positioned)
+            WarningScope.Add("DOCX_POSITIONED_LAYOUT", PdfText.T(
+                "El diseño usa cuadros de texto editables; los elementos gráficos se conservan como imágenes.",
+                "The layout uses editable text boxes; graphical elements are preserved as images."));
         using var docx = WordprocessingDocument.Create(destination, WordprocessingDocumentType.Document);
         var main = docx.AddMainDocumentPart();
         main.Document = new Document(new Body());
@@ -72,7 +76,7 @@ internal static class PdfDocxConverter
                     scale, ref drawingId, cancellationToken);
             else WriteEditablePage(page, main, body, scale, width, listState, ref drawingId, cancellationToken);
 
-            var section = SectionFor(width, height, mode == PdfDocxMode.Visual || positioned);
+            var section = SectionFor(width, height, mode == PdfDocxMode.Visual || positioned && page.Rotation.Value == 0);
             if (index < pdf.NumberOfPages - 1)
             {
                 section.PrependChild(new SectionType { Val = SectionMarkValues.NextPage });
