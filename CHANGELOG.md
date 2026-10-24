@@ -2,6 +2,10 @@
 
 This repository reconstructs LocalConverter's functional milestones. Commit dates record the migration into this repository, not the dates of the original development work. Versions 0.1.0 through 0.9.0 are source-only milestones without attached installers.
 
+## 0.10.0 (candidate)
+
+Improved editable PDF reconstruction for designed pages, including positioned text, graphics, tables and page boundaries. OCR now preserves original pages and supports full-page recognition. Added image quality and precision controls, richer PDF-to-ODT/RTF output, safer cancellation, PDF validation and isolated installer staging. See the [manual test list](docs/test-plan-0.10.0.md). The installer has been compiled and automated tests passed; installation and Word web editing still need manual validation. No GitHub release has been published.
+
 ## 0.9.1
 
 Updated dependencies, third-party notices, Windows x64 packaging, and the existing conversion and PDF tools. This milestone includes an installer candidate. Automated tests, Windows 10 installation, and Explorer registration passed; Windows 11 integration and final product approval remain pending.
