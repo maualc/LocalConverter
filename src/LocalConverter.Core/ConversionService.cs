@@ -130,7 +130,7 @@ public static class ConversionService
 
         var probe = await RunMediaToolAsync(ffprobe,
             ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index:format=duration", "-of", "json", source],
-            cancellationToken);
+            cancellationToken, timeout: TimeSpan.FromSeconds(30));
         if (probe.ExitCode != 0) throw new InvalidOperationException(AppText.MediaFailed);
         using var probeJson = JsonDocument.Parse(probe.StandardOutput);
         if (!probeJson.RootElement.TryGetProperty("streams", out var streams) || streams.GetArrayLength() == 0)
@@ -153,7 +153,7 @@ public static class ConversionService
                     if (duration > 0 && line.StartsWith("out_time_us=", StringComparison.Ordinal)
                         && long.TryParse(line.AsSpan("out_time_us=".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var microseconds))
                         progress?.Report(Math.Clamp(0.05 + microseconds / (duration * 1_000_000) * 0.9, 0.05, 0.95));
-                });
+                }, inactivityTimeout: TimeSpan.FromMinutes(2));
             if (result.ExitCode != 0 || !File.Exists(temp) || new FileInfo(temp).Length == 0)
                 throw new InvalidOperationException(AppText.MediaFailed);
             progress?.Report(0.98);
@@ -164,37 +164,10 @@ public static class ConversionService
         finally { TryDelete(temp); }
     }
 
-    private static async Task<(int ExitCode, string StandardOutput, string StandardError)> RunMediaToolAsync(
-        string executable, string[] arguments, CancellationToken cancellationToken, Action<string>? onOutputLine = null)
-    {
-        var info = new ProcessStartInfo(executable)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            WorkingDirectory = Path.GetDirectoryName(executable)!
-        };
-        foreach (var argument in arguments) info.ArgumentList.Add(argument);
-        using var process = Process.Start(info) ?? throw new InvalidOperationException(AppText.MediaFailed);
-        var standardOutput = onOutputLine is null
-            ? process.StandardOutput.ReadToEndAsync()
-            : ReadMediaProgressAsync(process.StandardOutput, onOutputLine);
-        var standardError = process.StandardError.ReadToEndAsync();
-        try { await process.WaitForExitAsync(cancellationToken); }
-        catch (OperationCanceledException)
-        {
-            if (!process.HasExited) process.Kill(entireProcessTree: true);
-            throw;
-        }
-        return (process.ExitCode, await standardOutput, await standardError);
-    }
-
-    private static async Task<string> ReadMediaProgressAsync(StreamReader reader, Action<string> onLine)
-    {
-        while (await reader.ReadLineAsync() is { } line) onLine(line);
-        return string.Empty;
-    }
+    private static Task<ProcessResult> RunMediaToolAsync(string executable, string[] arguments,
+        CancellationToken cancellationToken, Action<string>? onOutputLine = null,
+        TimeSpan? timeout = null, TimeSpan? inactivityTimeout = null) =>
+        ExternalProcess.RunAsync(executable, arguments, cancellationToken, timeout, inactivityTimeout, onOutputLine);
 
     private static string ConvertImage(string source, ImageOutput output, IProgress<double>? progress)
     {
@@ -257,15 +230,7 @@ public static class ConversionService
         Directory.CreateDirectory(outputDir);
         try
         {
-            var info = new ProcessStartInfo(exe)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardError = true,
-                RedirectStandardOutput = true,
-                WorkingDirectory = Path.GetDirectoryName(exe)!
-            };
-            info.ArgumentList.Add("-env:UserInstallation=" + new Uri(profileDir + Path.DirectorySeparatorChar).AbsoluteUri);
+            var arguments = new List<string> { "-env:UserInstallation=" + new Uri(profileDir + Path.DirectorySeparatorChar).AbsoluteUri };
             var pdfFilter = Path.GetExtension(source).ToLowerInvariant() switch
             {
                 ".pptx" or ".odp" => "impress_pdf_Export",
@@ -281,22 +246,14 @@ public static class ConversionService
                 "txt" => "txt:Text (encoded):UTF8",
                 _ => throw new NotSupportedException(AppText.UnsupportedFormat)
             };
-            foreach (var arg in new[] { "--headless", "--nologo", "--nodefault", "--norestore", "--convert-to", export, "--outdir", outputDir, source })
-                info.ArgumentList.Add(arg);
-            using var process = Process.Start(info) ?? throw new InvalidOperationException(AppText.EngineStartFailed);
+            arguments.AddRange(["--headless", "--nologo", "--nodefault", "--norestore", "--convert-to", export, "--outdir", outputDir, source]);
             progress?.Report(0.1);
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromMinutes(2));
-            try { await process.WaitForExitAsync(timeout.Token); }
-            catch (OperationCanceledException)
-            {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
-                cancellationToken.ThrowIfCancellationRequested();
-                throw new TimeoutException(AppText.ConversionTimedOut);
-            }
+            ProcessResult result;
+            try { result = await ExternalProcess.RunAsync(exe, arguments, cancellationToken, TimeSpan.FromMinutes(2)); }
+            catch (TimeoutException) { throw new TimeoutException(AppText.ConversionTimedOut); }
             var extension = "." + target;
             var expected = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(source) + extension);
-            if (process.ExitCode != 0 || !File.Exists(expected))
+            if (result.ExitCode != 0 || !File.Exists(expected))
                 throw new InvalidOperationException(AppText.DocumentFailed);
             progress?.Report(0.9);
             var output = MoveToAvailableName(expected, source, extension);
