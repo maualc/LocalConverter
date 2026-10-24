@@ -38,6 +38,7 @@
   <data name="Converting" xml:space="preserve"><value>Converting…</value></data>
   <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="Cancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="Cancelling" xml:space="preserve"><value>Cancelling…</value></data>
   <data name="ImageTooLarge" xml:space="preserve"><value>The image exceeds the 100-megapixel limit.</value></data>
   <data name="AdvancedImageOptions" xml:space="preserve"><value>Advanced image options</value></data>
   <data name="ImageQuality" xml:space="preserve"><value>JPG, WEBP and AVIF quality</value></data>

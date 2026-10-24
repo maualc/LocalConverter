@@ -41,6 +41,7 @@ public static class AppText
     public static string Converting => Get(nameof(Converting));
     public static string Cancel => Get(nameof(Cancel));
     public static string Cancelled => Get(nameof(Cancelled));
+    public static string Cancelling => Get(nameof(Cancelling));
     public static string ImageTooLarge => Get(nameof(ImageTooLarge));
     public static string AdvancedImageOptions => Get(nameof(AdvancedImageOptions));
     public static string ImageQuality => Get(nameof(ImageQuality));

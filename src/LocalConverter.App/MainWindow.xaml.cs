@@ -132,13 +132,21 @@ public partial class MainWindow : Window
         finally { _conversionTask = null; }
     }
 
-    private void Cancel_Click(object sender, RoutedEventArgs e) => _cancellation?.Cancel();
+    private void Cancel_Click(object sender, RoutedEventArgs e) => RequestCancellation();
+
+    private void RequestCancellation()
+    {
+        if (_cancellation is null || _cancellation.IsCancellationRequested) return;
+        _cancellation.Cancel();
+        foreach (var item in Files.Where(file => file.State == FileState.Converting))
+            item.Status = AppText.Cancelling;
+    }
 
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (!_busy || _allowClose) return;
         e.Cancel = true;
-        _cancellation?.Cancel();
+        RequestCancellation();
         if (_conversionTask is not null) await _conversionTask;
         _allowClose = true;
         Close();
@@ -197,7 +205,7 @@ public partial class MainWindow : Window
             {
                 var fileProgress = new Progress<double>(fraction =>
                 {
-                    if (item.State != FileState.Converting) return;
+                    if (item.State != FileState.Converting || _cancellation.IsCancellationRequested) return;
                     item.ProgressPercent = Math.Max(item.ProgressPercent, Math.Clamp(fraction * 100, 0, 99));
                 });
                 var result = await ConversionService.ConvertDetailedAsync(item.Path, selectedTarget, _cancellation.Token,
