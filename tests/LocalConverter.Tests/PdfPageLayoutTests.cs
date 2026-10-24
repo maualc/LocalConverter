@@ -10,6 +10,25 @@ namespace LocalConverter.Tests;
 public sealed class PdfPageLayoutTests
 {
     [Fact]
+    public void AlignedRowsBecomeOneTableButCardPairsDoNot()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var page = builder.AddPage(PageSize.A4);
+        for (var row = 0; row < 4; row++)
+        for (var column = 0; column < 4; column++)
+            page.AddText($"R{row} C{column}", 9, new PdfPoint(50 + column * 120, 600 - row * 35), font);
+        page.AddText("Left card", 14, new PdfPoint(50, 750), font);
+        page.AddText("Right card", 14, new PdfPoint(330, 750), font);
+        using var pdf = PdfDocument.Open(builder.Build());
+        var tables = PdfPageLayout.Analyze(pdf.GetPage(1), CancellationToken.None).FindAlignedTables();
+        var table = Assert.Single(tables);
+        Assert.Equal(4, table.Rows.Count);
+        Assert.All(table.Rows, row => Assert.Equal(4, row.Count));
+        Assert.Equal("R3 C3", table.Rows[3][3].Text);
+    }
+
+    [Fact]
     public async Task DesignedPagesKeepEditableTextAndGraphicsWithoutFlowTables()
     {
         var folder = Path.Combine(Path.GetTempPath(), "lc-design-" + Guid.NewGuid().ToString("N"));
@@ -25,6 +44,9 @@ public sealed class PdfPageLayoutTests
                 for (var shape = 0; shape < 12; shape++)
                     page.DrawRectangle(new PdfPoint(40 + shape % 3 * 170, 100 + shape / 3 * 150), 150, 120, 0, true);
                 page.AddText("Designed page " + (index + 1), 24, new PdfPoint(50, 770), font);
+                for (var row = 0; row < 4; row++)
+                for (var column = 0; column < 3; column++)
+                    page.AddText($"Row{row} Col{column}", 9, new PdfPoint(50 + column * 170, 720 - row * 35), font);
             }
             var source = Path.Combine(folder, "design.pdf");
             File.WriteAllBytes(source, builder.Build());
@@ -35,9 +57,9 @@ public sealed class PdfPageLayoutTests
             var body = docx.MainDocumentPart!.Document!.Body!;
             Assert.Contains("Designed page 1", body.InnerText);
             Assert.Contains("Designed page 2", body.InnerText);
-            Assert.Equal(2, body.Descendants<DocumentFormat.OpenXml.Wordprocessing.TextBoxContent>().Count());
+            Assert.Equal(4, body.Descendants<DocumentFormat.OpenXml.Wordprocessing.TextBoxContent>().Count());
             Assert.Equal(2, docx.MainDocumentPart.ImageParts.Count());
-            Assert.Empty(body.Descendants<DocumentFormat.OpenXml.Wordprocessing.Table>());
+            Assert.Equal(2, body.Descendants<DocumentFormat.OpenXml.Wordprocessing.Table>().Count());
             foreach (var image in docx.MainDocumentPart.ImageParts)
             {
                 using var stream = image.GetStream();

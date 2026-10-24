@@ -42,9 +42,23 @@ internal static class PdfPositionedDocxWriter
             drawing.Append(floating);
             anchorParagraph.Append(new Run(drawing));
         }
-        foreach (var line in layout.Lines)
+        var tables = layout.FindAlignedTables();
+        var tableLines = tables.SelectMany(table => table.Rows.SelectMany(row => row)).ToHashSet();
+        var tableStarts = tables.ToDictionary(table => table.Rows[0][0]);
+        foreach (var line in layout.ReadingLines())
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (tableStarts.TryGetValue(line, out var table))
+            {
+            var first = table.Rows[0][0];
+            var rowGap = table.Rows[0][0].Baseline - table.Rows[1][0].Baseline;
+            var height = (first.Baseline - table.Rows[^1][0].Baseline + rowGap) * scale + 30;
+            var content = new TextBoxContent(CreateTable(table, scale), new Paragraph());
+            anchorParagraph.Append(new Run(new Picture(Box(content, first.Left * scale,
+                (page.Height - first.Baseline - first.FontSize) * scale,
+                (table.Right - first.Left) * scale, height, drawingId++))));
+            }
+            if (tableLines.Contains(line)) continue;
             var size = line.FontSize * scale;
             var left = line.Left * scale;
             var top = (page.Height - line.Baseline) * scale - size;
@@ -55,15 +69,53 @@ internal static class PdfPositionedDocxWriter
                 LineRule = LineSpacingRuleValues.Exact
             }));
             AppendText(paragraph, line, scale);
-            var shape = new V.Shape(new V.TextBox(new TextBoxContent(paragraph)) { Inset = "0,0,0,0" })
-            {
-                Id = "lc_text_" + drawingId++, Filled = false, Stroked = false,
-                Style = $"position:absolute;margin-left:{Pt(left)};margin-top:{Pt(Math.Max(0, top))};" +
-                    $"width:{Pt(Math.Max(1, width))};height:{Pt(Math.Max(30, size * 2))};z-index:1;" +
-                    "mso-position-horizontal-relative:page;mso-position-vertical-relative:page;mso-wrap-style:none"
-            };
+            var shape = Box(new TextBoxContent(paragraph), left, top, width, Math.Max(30, size * 2), drawingId++);
             anchorParagraph.Append(new Run(new Picture(shape)));
         }
+    }
+
+    private static V.Shape Box(TextBoxContent content, double left, double top, double width, double height, uint id) =>
+        new(new V.TextBox(content) { Inset = "0,0,0,0" })
+        {
+            Id = "lc_text_" + id, Filled = false, Stroked = false,
+            Style = $"position:absolute;margin-left:{Pt(left)};margin-top:{Pt(Math.Max(0, top))};" +
+                $"width:{Pt(Math.Max(1, width))};height:{Pt(height)};z-index:1;" +
+                "mso-position-horizontal-relative:page;mso-position-vertical-relative:page;mso-wrap-style:none"
+        };
+
+    private static Table CreateTable(PdfLayoutTable item, double scale)
+    {
+        var columns = item.Rows[0];
+        var widths = columns.Select((line, index) =>
+            (index + 1 < columns.Count ? columns[index + 1].Left : item.Right) - line.Left).ToArray();
+        var table = new Table(new TableProperties(new TableWidth
+            { Type = TableWidthUnitValues.Dxa, Width = ((int)((item.Right - columns[0].Left) * scale * 20)).ToString(CultureInfo.InvariantCulture) },
+            new TableLayout { Type = TableLayoutValues.Fixed }));
+        table.Append(new TableGrid(widths.Select(width => new GridColumn
+            { Width = ((int)(width * scale * 20)).ToString(CultureInfo.InvariantCulture) })));
+        for (var index = 0; index < item.Rows.Count; index++)
+        {
+            var lines = item.Rows[index];
+            var gap = index + 1 < item.Rows.Count ? lines[0].Baseline - item.Rows[index + 1][0].Baseline :
+                item.Rows[index - 1][0].Baseline - lines[0].Baseline;
+            var row = new TableRow(new TableRowProperties(new CantSplit(), new TableRowHeight
+                { Val = (uint)Math.Max(1, Math.Round(gap * scale * 20)), HeightType = HeightRuleValues.Exact }));
+            for (var column = 0; column < lines.Count; column++)
+            {
+                var paragraph = new Paragraph(new ParagraphProperties(new SpacingBetweenLines
+                    { Before = "0", After = "0", Line = ((int)(lines[column].FontSize * scale * 26)).ToString(CultureInfo.InvariantCulture),
+                        LineRule = LineSpacingRuleValues.Exact }));
+                AppendText(paragraph, lines[column], scale);
+                row.Append(new TableCell(new TableCellProperties(new TableCellWidth
+                    { Type = TableWidthUnitValues.Dxa, Width = ((int)(widths[column] * scale * 20)).ToString(CultureInfo.InvariantCulture) },
+                    new TableCellMargin(new TopMargin { Width = "0", Type = TableWidthUnitValues.Dxa },
+                        new LeftMargin { Width = "0", Type = TableWidthUnitValues.Dxa },
+                        new BottomMargin { Width = "0", Type = TableWidthUnitValues.Dxa },
+                        new RightMargin { Width = "0", Type = TableWidthUnitValues.Dxa })), paragraph));
+            }
+            table.Append(row);
+        }
+        return table;
     }
 
     private static void AppendText(Paragraph paragraph, PdfLayoutLine line, double scale)

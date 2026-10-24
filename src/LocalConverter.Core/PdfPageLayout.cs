@@ -10,8 +10,68 @@ internal sealed record PdfLayoutLine(IReadOnlyList<Letter> Letters, double Left,
     internal string Text => PdfPageLayout.TextOf(Letters);
 }
 
+internal sealed record PdfLayoutTable(IReadOnlyList<IReadOnlyList<PdfLayoutLine>> Rows, double Right);
+
 internal sealed record PdfPageLayout(Page Page, IReadOnlyList<PdfLayoutLine> Lines)
 {
+    internal IEnumerable<PdfLayoutLine> ReadingLines()
+    {
+        var regions = Page.Paths.Where(path => path.IsFilled).Select(path => path.GetBoundingRectangle())
+            .Where(box => box is not null && box.Value.Width >= 80 && box.Value.Height >= 40 &&
+                box.Value.Width * box.Value.Height < Page.Width * Page.Height * 0.6)
+            .Select(box => box!.Value).OrderBy(box => box.Width * box.Height).ToArray();
+        return Lines.Select((line, index) =>
+            {
+                var region = Array.FindIndex(regions, box => line.Left >= box.Left - 1 &&
+                    line.Left + line.Width <= box.Right + 1 && line.Baseline >= box.Bottom && line.Baseline <= box.Top);
+                return (Line: line, Key: region < 0 ? -index - 1 : region);
+            })
+            .GroupBy(item => item.Key)
+            .OrderByDescending(group => group.Max(item => item.Line.Baseline))
+            .ThenBy(group => group.Min(item => item.Line.Left))
+            .SelectMany(group => group.OrderByDescending(item => item.Line.Baseline)
+                .ThenBy(item => item.Line.Left).Select(item => item.Line));
+    }
+
+    internal IReadOnlyList<PdfLayoutTable> FindAlignedTables()
+    {
+        var rows = Lines.GroupBy(line => Math.Round(line.Baseline, 1))
+            .OrderByDescending(group => group.Key)
+            .Select(group => (IReadOnlyList<PdfLayoutLine>)group.OrderBy(line => line.Left).ToArray())
+            .Where(row => row.Count >= 3 && row.Zip(row.Skip(1)).All(pair =>
+                pair.First.Left + pair.First.Width < pair.Second.Left - 2)).ToArray();
+        var tables = new List<PdfLayoutTable>();
+        var current = new List<IReadOnlyList<PdfLayoutLine>>();
+        void Flush()
+        {
+            if (current.Count >= 3)
+            {
+                var lastRight = current.Max(row => row[^1].Left + row[^1].Width);
+                var background = Page.Paths.Where(path => path.IsFilled).Select(path => path.GetBoundingRectangle())
+                    .Where(box => box is not null && box.Value.Left <= current[0][0].Left &&
+                        box.Value.Right >= lastRight && box.Value.Height < 80 &&
+                        box.Value.Bottom <= current[0][0].Baseline && box.Value.Top >= current[0][0].Baseline)
+                    .OrderBy(box => box!.Value.Width).FirstOrDefault();
+                tables.Add(new PdfLayoutTable(current.ToArray(), background?.Right ?? lastRight + 8));
+            }
+            current.Clear();
+        }
+        foreach (var row in rows)
+        {
+            if (current.Count > 0)
+            {
+                var previous = current[^1];
+                if (row.Count != previous.Count || previous[0].Baseline - row[0].Baseline > 72 ||
+                    row.Zip(previous).Any(pair => Math.Abs(pair.First.Left - pair.Second.Left) > 2) ||
+                    Lines.Any(line => line.Baseline < previous[0].Baseline - 1 &&
+                        line.Baseline > row[0].Baseline + 1)) Flush();
+            }
+            current.Add(row);
+        }
+        Flush();
+        return tables;
+    }
+
     internal static bool NeedsPositionedLayout(Page page) => page.Rotation.Value == 0 &&
         (page.Paths.Count(path => path.IsFilled) >= 12 ||
          page.Paths.Count(path => path.Any(subpath => subpath.Commands.Any(command =>
