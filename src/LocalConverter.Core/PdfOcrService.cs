@@ -39,8 +39,27 @@ public static class PdfOcrService
     public static async Task CreateSearchableAsync(string source, string destination, OcrOptions options,
         CancellationToken cancellationToken = default, IProgress<double>? progress = null)
     {
+        await CreateSearchableCoreAsync(source, destination, options, false, cancellationToken, progress);
+    }
+
+    internal static Task<bool> CreateSearchableIfNeededAsync(string source, string destination,
+        CancellationToken cancellationToken = default, IProgress<double>? progress = null) =>
+        CreateSearchableCoreAsync(source, destination, new OcrOptions(), true, cancellationToken, progress);
+
+    private static async Task<bool> CreateSearchableCoreAsync(string source, string destination, OcrOptions options,
+        bool onlyWhenNeeded, CancellationToken cancellationToken, IProgress<double>? progress)
+    {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("OCR is supported on Windows.");
         if (File.Exists(destination)) throw new IOException(AppText.NoAvailableName);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var sourcePdf = PdfDocument.Open(source);
+        var pages = sourcePdf.GetPages().ToArray();
+        if (onlyWhenNeeded && !pages.Any(page =>
+            {
+                var imageArea = page.GetImages().Sum(image => image.BoundingBox.Width * image.BoundingBox.Height);
+                return imageArea > 0 && (page.Letters.Count == 0 || imageArea >= page.Width * page.Height * 0.05);
+            }))
+            return false;
         var tesseract = Environment.GetEnvironmentVariable("LOCALCONVERTER_TESSERACT");
         if (string.IsNullOrWhiteSpace(tesseract))
             tesseract = Path.Combine(AppContext.BaseDirectory, "engine", "tesseract", "tesseract.exe");
@@ -56,9 +75,7 @@ public static class PdfOcrService
         using var responseWorkspace = QpdfTool.UseWorkspace(workspace);
         try
         {
-            using var sourcePdf = PdfDocument.Open(source);
             using var overlay = new PdfSharp.Pdf.PdfDocument();
-            var pages = sourcePdf.GetPages().ToArray();
             var renderIndexes = Enumerable.Range(0, pages.Length)
                 .Where(index => options.Mode == OcrMode.Force || pages[index].GetImages().Any()).ToArray();
             var renderSet = renderIndexes.ToHashSet();
@@ -125,6 +142,7 @@ public static class PdfOcrService
                 progress?.Report(1);
             }
             finally { foreach (var pdf in imported) pdf.Dispose(); }
+            return true;
         }
         finally { try { Directory.Delete(workspace, true); } catch { } }
     }

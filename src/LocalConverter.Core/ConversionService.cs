@@ -75,9 +75,8 @@ public static class ConversionService
                 var input = source;
                 if (target != "docx" || pdfDocxMode == PdfDocxMode.Editable)
                 {
-                    if (await PdfOcrService.NeedsOcrAsync(source, cancellationToken))
+                    if (await PdfOcrService.CreateSearchableIfNeededAsync(source, ocrPdf, cancellationToken))
                     {
-                        await PdfOcrService.CreateSearchableAsync(source, ocrPdf, cancellationToken);
                         input = ocrPdf;
                     }
                 }
@@ -100,9 +99,8 @@ public static class ConversionService
             var textPath = Path.Combine(jobDir, Path.GetFileNameWithoutExtension(source) + ".txt");
             var ocrPdf = Path.Combine(jobDir, "searchable.pdf");
             var input = source;
-            if (await PdfOcrService.NeedsOcrAsync(source, cancellationToken))
+            if (await PdfOcrService.CreateSearchableIfNeededAsync(source, ocrPdf, cancellationToken))
             {
-                await PdfOcrService.CreateSearchableAsync(source, ocrPdf, cancellationToken);
                 input = ocrPdf;
             }
             var text = new StringBuilder();
