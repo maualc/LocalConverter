@@ -174,12 +174,14 @@ public sealed class PdfDocxLayoutTests : IDisposable
         Assert.Equal(9, table.Descendants<W.Shading>().Count());
     }
 
-    [Fact]
+    [Trait("Category", "Integration")]
+    [EngineFact("LOCALCONVERTER_TESSERACT", "LOCALCONVERTER_QPDF")]
     public async Task ScannedPageProducesEditableTextWithoutDuplicatingBackground()
     {
-        if (!OperatingSystem.IsWindows() ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_TESSERACT")) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_QPDF"))) return;
+        if (!OperatingSystem.IsWindows()) throw Xunit.Sdk.SkipException.ForSkip("OCR requires Windows.");
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_TESSERACT")) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_QPDF")))
+            throw Xunit.Sdk.SkipException.ForSkip("Set the Tesseract and qpdf engine paths.");
         var builder = new PdfDocumentBuilder();
         var font = builder.AddStandard14Font(Standard14Font.Helvetica);
         var page = builder.AddPage(PageSize.A4);

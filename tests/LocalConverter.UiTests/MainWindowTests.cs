@@ -69,10 +69,9 @@ public sealed class MainWindowTests
         Assert.Equal("mp3", entry.SelectedTarget.Target);
     }
 
-    [Fact]
+    [EngineFact("LOCALCONVERTER_SOFFICE")]
     public void DocumentTargetOverridesThePdfDefault()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE"))) return;
         RunOnSta(() =>
         {
             var folder = Path.Combine(Path.GetTempPath(), "LocalConverterUiTests", Guid.NewGuid().ToString("N"));

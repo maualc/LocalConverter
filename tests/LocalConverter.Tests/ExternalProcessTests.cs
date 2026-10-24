@@ -3,12 +3,21 @@ using System.Diagnostics;
 
 namespace LocalConverter.Tests;
 
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class WindowsFactAttribute : FactAttribute
+{
+    public WindowsFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows()) Skip = "Windows process test.";
+    }
+}
+
+[Trait("Category", "Process")]
 public sealed class ExternalProcessTests
 {
-    [Fact]
+    [WindowsFact]
     public async Task DrainsBothPipesWithoutDeadlockAndBoundsDiagnostics()
     {
-        if (!OperatingSystem.IsWindows()) return;
         var result = await ExternalProcess.RunAsync("powershell.exe",
             ["-NoProfile", "-Command", "[Console]::Out.Write('a'*1000000); [Console]::Error.Write('b'*1000000)"],
             CancellationToken.None, TimeSpan.FromSeconds(30));
@@ -17,19 +26,17 @@ public sealed class ExternalProcessTests
         Assert.True(result.StandardError.Length <= 65_536);
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task TimeoutStopsAnUnresponsiveEngine()
     {
-        if (!OperatingSystem.IsWindows()) return;
         await Assert.ThrowsAsync<TimeoutException>(() => ExternalProcess.RunAsync("powershell.exe",
             ["-NoProfile", "-Command", "Start-Sleep -Seconds 30"], CancellationToken.None,
             TimeSpan.FromMilliseconds(300)));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task TimeoutStopsChildProcesses()
     {
-        if (!OperatingSystem.IsWindows()) throw Xunit.Sdk.SkipException.ForSkip("Windows process tree test.");
         var marker = Path.Combine(Path.GetTempPath(), "localconverter-child-" + Guid.NewGuid().ToString("N"));
         try
         {

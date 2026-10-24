@@ -8,9 +8,10 @@ using UglyToad.PdfPig.Writer;
 
 namespace LocalConverter.Tests;
 
+[Trait("Category", "Integration")]
 public sealed class PdfOperationTests : IDisposable
 {
-    [Theory]
+    [EngineTheory("LOCALCONVERTER_QPDF")]
     [InlineData(0, true)]
     [InlineData(3, true)]
     [InlineData(1, false)]
@@ -31,7 +32,7 @@ public sealed class PdfOperationTests : IDisposable
         Environment.SetEnvironmentVariable("LOCALCONVERTER_QPDF", qpdf);
     }
 
-    [Fact]
+    [EngineFact("LOCALCONVERTER_QPDF")]
     public void PageRangesValidateBoundsAndKeepOrder()
     {
         Assert.Equal([3, 1, 2, 5], PdfPageSelection.Parse("3,1-2,5,1", 5));
@@ -44,7 +45,7 @@ public sealed class PdfOperationTests : IDisposable
         Assert.Empty(PdfPageSelection.Format([]));
     }
 
-    [Fact]
+    [EngineFact("LOCALCONVERTER_QPDF")]
     public async Task OrganizePagesAndKeepSource()
     {
         var source = CreatePdf("source.pdf", "One", "Two", "Three");
@@ -82,7 +83,7 @@ public sealed class PdfOperationTests : IDisposable
         Assert.Equal(original, File.ReadAllBytes(source));
     }
 
-    [Fact]
+    [EngineFact("LOCALCONVERTER_QPDF")]
     public async Task MergeAndPasswordProtection()
     {
         var first = CreatePdf("first.pdf", "First");
@@ -113,7 +114,7 @@ public sealed class PdfOperationTests : IDisposable
         Assert.Equal(1, await PdfOperationService.GetPageCountAsync(unicodeProtected, "señal-漢字"));
     }
 
-    [Fact]
+    [EngineFact("LOCALCONVERTER_QPDF")]
     public async Task InvalidDeleteDoesNotCreateOutput()
     {
         var source = CreatePdf("single.pdf", "Only");
@@ -126,7 +127,7 @@ public sealed class PdfOperationTests : IDisposable
         Assert.False(File.Exists(unavailable));
     }
 
-    [Fact]
+    [EngineFact("LOCALCONVERTER_QPDF")]
     public async Task PageRenderingAndContentEdits()
     {
         var source = CreatePdf("visual.pdf", "Visible", "Second");
@@ -151,7 +152,7 @@ public sealed class PdfOperationTests : IDisposable
         Assert.Equal(2, PageTexts(cropped).Length);
     }
 
-    [Fact]
+    [EngineFact("LOCALCONVERTER_QPDF")]
     public void BatchedRendererKeepsRequestedOrder()
     {
         var source = CreatePdf("batch.pdf", "First", "Second", "Third");
@@ -171,7 +172,7 @@ public sealed class PdfOperationTests : IDisposable
         Assert.False(pages.MoveNext());
     }
 
-    [Fact]
+    [EngineFact("LOCALCONVERTER_QPDF")]
     public async Task ImagesCreatePdfAndRotatePages()
     {
         var png = Path.Combine(_folder, "picture.png");
@@ -184,7 +185,7 @@ public sealed class PdfOperationTests : IDisposable
         Assert.Single(PageTexts(rotated));
     }
 
-    [Fact]
+    [EngineFact("LOCALCONVERTER_QPDF")]
     public async Task CompressionAndFailedPasswordLeaveNoPartialResult()
     {
         var source = CreatePdf("compress.pdf", "First", "Second", "Third");
@@ -211,7 +212,7 @@ public sealed class PdfOperationTests : IDisposable
         Assert.Equal(original, File.ReadAllBytes(source));
     }
 
-    [Fact]
+    [EngineFact("LOCALCONVERTER_QPDF")]
     public async Task ScannedPagesAndCancellation()
     {
         var source = Path.Combine(_folder, "scan.pdf");

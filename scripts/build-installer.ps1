@@ -17,11 +17,6 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:MSBUILDDISABLENODEREUSE = '1'
 & $dotnet publish (Join-Path $root 'src\LocalConverter.App\LocalConverter.App.csproj') -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -m:1 -nodeReuse:false -o $stage
 if ($LASTEXITCODE -ne 0) { throw 'App publish failed.' }
-$shellStage = Join-Path $stage 'shell'
-if (Test-Path -LiteralPath $shellStage) {
-    Get-ChildItem -LiteralPath $shellStage -Filter 'LocalConverter.Shell.*.dll' -File |
-        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
-}
 & (Join-Path $PSScriptRoot 'build-shell.ps1') -Output (Join-Path $stage 'shell')
 & (Join-Path $PSScriptRoot 'prepare-engine.ps1') -Stage $stage
 & (Join-Path $PSScriptRoot 'prepare-media-engine.ps1') -Stage $stage
