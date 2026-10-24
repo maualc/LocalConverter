@@ -17,7 +17,7 @@ Opening the app normally shows two areas: file conversion and offline PDF tools.
 
 ## PDF tools
 
-PDF to DOCX offers **Editable content** and **Preserve visual layout**. Editable mode reconstructs text blocks and images, but complex layouts may change. Visual mode places each PDF page as an image in a DOCX page, preserving appearance while making page content non-editable. File Explorer uses editable mode. DOCX to PDF still uses the bundled LibreOffice engine.
+PDF to DOCX offers **Editable content** and **Preserve visual layout**. Editable mode reconstructs reading order, text colors and emphasis, real Word lists, bordered tables, and colored boxes when those features can be identified from the PDF. The reconstruction is heuristic: borderless tables, unusual layouts, and OCR scans may still need manual adjustment. Visual mode places each PDF page as an image in a DOCX page, preserving appearance while making page content non-editable. File Explorer uses editable mode. DOCX to PDF still uses the bundled LibreOffice engine.
 
 The **OCR: searchable PDF** tool recognizes scanned pages locally in Spanish and English. Pages that already contain text are copied without OCR. Scanned pages can also be converted to editable DOCX or extracted to text after OCR; OCR accuracy depends on scan quality. Language data is bundled, so conversion does not need Internet access.
 
@@ -68,6 +68,8 @@ dotnet test LocalConverter.slnx --configuration Release
 ```
 
 The document, media and OCR conversion tests run when their environment variables point to local copies of the engines. PDF operation tests use the qpdf binary prepared by `prepare-pdf-engine.ps1`. The Windows UI tests cover the start screen, PDF navigation, and conversion outputs. `test-shell.ps1` loads the Explorer extension directly, checks the submenu (including PDF and MP4 input), and verifies a background image conversion without changing Explorer registration.
+
+The PDF-to-DOCX layout tests generate local reference PDFs covering numbered and nested lists, mixed color and font styles, bordered tables, two-column reading order, colored boxes, illustrations, multiple pages, and a scanned page. Set `LOCALCONVERTER_LAYOUT_QA_DIR` to an output directory when running those tests to retain the source PDFs and converted DOCX files for visual comparison. The tests also validate the generated WordprocessingML structure.
 
 ## Windows integration
 

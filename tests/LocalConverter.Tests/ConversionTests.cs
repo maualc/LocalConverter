@@ -4,6 +4,11 @@ using System.IO.Compression;
 using System.Diagnostics;
 using System.Text.Json;
 using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Validation;
+using Paragraph = DocumentFormat.OpenXml.Wordprocessing.Paragraph;
+using Table = DocumentFormat.OpenXml.Wordprocessing.Table;
+using TableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
+using Color = DocumentFormat.OpenXml.Wordprocessing.Color;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
@@ -200,6 +205,104 @@ public sealed class ConversionTests : IDisposable
         Assert.Contains("First page", editable.MainDocumentPart!.Document.InnerText);
         Assert.Contains("Second page", editable.MainDocumentPart.Document.InnerText);
         Assert.Equal(0, editable.MainDocumentPart.ImageParts.Count());
+    }
+
+    [Fact]
+    public async Task PdfEditableRebuildsListsTablesAndColor()
+    {
+        var source = Path.Combine(_folder, "layout-reference.pdf");
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var boldFont = builder.AddStandard14Font(Standard14Font.HelveticaBold);
+        var page = builder.AddPage(PageSize.A4);
+        page.SetTextAndFillColor(0, 64, 160);
+        page.AddText("Colored heading", 16, new PdfPoint(54, 770), font);
+        page.SetTextAndFillColor(0, 0, 0);
+        page.AddText("- First item", 12, new PdfPoint(65, 730), font);
+        page.AddText("- Second item", 12, new PdfPoint(65, 705), font);
+        page.AddText("Important", 12, new PdfPoint(54, 675), boldFont);
+        page.SetStrokeColor(50, 80, 100);
+        page.SetTextAndFillColor(230, 240, 250);
+        page.DrawRectangle(new PdfPoint(50, 620), 160, 30, 1, true);
+        page.DrawRectangle(new PdfPoint(210, 620), 160, 30, 1, true);
+        page.DrawRectangle(new PdfPoint(50, 590), 160, 30, 1, true);
+        page.DrawRectangle(new PdfPoint(210, 590), 160, 30, 1, true);
+        page.SetTextAndFillColor(0, 0, 0);
+        page.AddText("Alpha", 11, new PdfPoint(60, 630), font);
+        page.AddText("Beta", 11, new PdfPoint(220, 630), font);
+        page.AddText("Gamma", 11, new PdfPoint(60, 600), font);
+        page.AddText("Delta", 11, new PdfPoint(220, 600), font);
+        File.WriteAllBytes(source, builder.Build());
+
+        var output = await ConversionService.ConvertAsync(source, "docx");
+        var qaFolder = Environment.GetEnvironmentVariable("LOCALCONVERTER_LAYOUT_QA_DIR");
+        if (!string.IsNullOrWhiteSpace(qaFolder))
+        {
+            Directory.CreateDirectory(qaFolder);
+            File.Copy(source, Path.Combine(qaFolder, "source-layout-reference.pdf"), true);
+            File.Copy(output, Path.Combine(qaFolder, "layout-reference.docx"), true);
+        }
+        using var docx = WordprocessingDocument.Open(output, false);
+        var document = docx.MainDocumentPart!.Document!;
+        var validationErrors = new OpenXmlValidator().Validate(docx).ToArray();
+        Assert.True(validationErrors.Length == 0, string.Join(Environment.NewLine,
+            validationErrors.Select(error => $"{error.Path?.XPath}: {error.Description}")));
+        Assert.Contains("Colored heading", document.InnerText);
+        Assert.True(document.Descendants<Paragraph>().Count(paragraph => paragraph.ParagraphProperties?.NumberingProperties is not null) >= 2);
+        var table = Assert.Single(document.Descendants<Table>());
+        Assert.Equal(4, table.Descendants<TableCell>().Count());
+        Assert.Contains(document.Descendants<Color>(), color => color.Val?.Value == "0040A0");
+        Assert.NotEmpty(document.Descendants<DocumentFormat.OpenXml.Wordprocessing.Bold>());
+    }
+
+    [Fact]
+    public async Task PdfEditableKeepsCalloutFillAndColumnOrder()
+    {
+        var source = Path.Combine(_folder, "columns-and-callout.pdf");
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var page = builder.AddPage(PageSize.A4);
+        page.AddText("Left top", 12, new PdfPoint(50, 750), font);
+        page.AddText("Right top", 12, new PdfPoint(320, 750), font);
+        page.AddText("Left bottom", 12, new PdfPoint(50, 700), font);
+        page.AddText("Right bottom", 12, new PdfPoint(320, 700), font);
+        page.SetStrokeColor(20, 90, 120);
+        page.SetTextAndFillColor(235, 245, 250);
+        page.DrawRectangle(new PdfPoint(50, 570), 250, 42, 1, true);
+        page.SetTextAndFillColor(0, 0, 0);
+        page.AddText("Callout text", 12, new PdfPoint(62, 588), font);
+        page.SetTextAndFillColor(225, 235, 245);
+        page.DrawRectangle(new PdfPoint(50, 470), 250, 70, 1, true);
+        page.SetTextAndFillColor(0, 0, 0);
+        page.AddText("First boxed line", 12, new PdfPoint(62, 515), font);
+        page.AddText("Second boxed line", 12, new PdfPoint(62, 490), font);
+        File.WriteAllBytes(source, builder.Build());
+
+        var output = await ConversionService.ConvertAsync(source, "docx");
+        var qaFolder = Environment.GetEnvironmentVariable("LOCALCONVERTER_LAYOUT_QA_DIR");
+        if (!string.IsNullOrWhiteSpace(qaFolder))
+        {
+            Directory.CreateDirectory(qaFolder);
+            File.Copy(source, Path.Combine(qaFolder, "source-columns-and-callout.pdf"), true);
+            File.Copy(output, Path.Combine(qaFolder, "columns-and-callout.docx"), true);
+        }
+        using var docx = WordprocessingDocument.Open(output, false);
+        Assert.Empty(new OpenXmlValidator().Validate(docx));
+        var paragraphs = docx.MainDocumentPart!.Document!.Descendants<Paragraph>().ToList();
+        var texts = paragraphs.Select(paragraph => paragraph.InnerText).ToList();
+        Assert.Contains("Left top", texts);
+        Assert.Contains("Left bottom", texts);
+        Assert.Contains("Right top", texts);
+        Assert.True(texts.IndexOf("Left top") < texts.IndexOf("Left bottom"));
+        Assert.True(texts.IndexOf("Left bottom") < texts.IndexOf("Right top"));
+        var boxes = docx.MainDocumentPart.Document.Descendants<Table>().ToArray();
+        Assert.Equal(2, boxes.Length);
+        var callout = Assert.Single(boxes, box => box.InnerText.Contains("Callout text"));
+        Assert.Equal("EBF5FA", callout.Descendants<DocumentFormat.OpenXml.Wordprocessing.Shading>().Single().Fill?.Value);
+        var multiLineBox = Assert.Single(boxes, box => box.InnerText.Contains("First boxed line"));
+        Assert.Equal("E1EBF5", multiLineBox.Descendants<DocumentFormat.OpenXml.Wordprocessing.Shading>().Single().Fill?.Value);
+        Assert.Contains("First boxed line", multiLineBox.InnerText);
+        Assert.Contains("Second boxed line", multiLineBox.InnerText);
     }
 
     [Fact]
