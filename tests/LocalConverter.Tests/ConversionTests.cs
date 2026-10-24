@@ -472,6 +472,13 @@ public sealed class ConversionTests : IDisposable
         Assert.Equal(before.GetPage(1).GetImages().Count(), after.GetPage(1).GetImages().Count());
         Assert.Contains("First page", after.GetPage(1).Text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("1", after.GetPage(1).Text);
+
+        var forced = Path.Combine(_folder, "forced-numbered.pdf");
+        await PdfOperationService.ExecuteAsync(new PdfJob(PdfAction.Ocr, [mixed], forced,
+            Ocr: new OcrOptions(OcrMode.Force)));
+        using var forcedPdf = PdfDocument.Open(forced);
+        Assert.Contains("First page", forcedPdf.GetPage(1).Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(before.GetPage(1).GetImages().Count(), forcedPdf.GetPage(1).GetImages().Count());
     }
 
     [Fact]

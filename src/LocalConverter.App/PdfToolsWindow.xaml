@@ -131,6 +131,7 @@
                                         <TextBlock x:Name="ImageFormatLabel" Foreground="#546875" Margin="0,0,0,6"/>
                                         <ComboBox x:Name="ImageFormatBox" Height="34" SelectionChanged="ModeChanged"><ComboBoxItem Content="JPG"/><ComboBoxItem Content="PNG"/></ComboBox>
                                     </StackPanel>
+                                    <CheckBox x:Name="ForceOcrBox" Visibility="Collapsed" Margin="0,0,0,14"/>
                                     <TextBlock x:Name="PagesLabel" Foreground="#546875" Margin="0,0,0,6"/>
                                     <TextBox x:Name="PagesBox" TextChanged="PagesBox_TextChanged"/>
                                     <TextBlock x:Name="SelectionHelp" Foreground="#546875" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"/>

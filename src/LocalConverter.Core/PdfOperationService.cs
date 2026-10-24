@@ -28,7 +28,8 @@ public sealed record PdfJob(
     int Rotation = 90,
     double CropPoints = 18,
     string? Text = null,
-    IReadOnlyList<string?>? InputPasswords = null);
+    IReadOnlyList<string?>? InputPasswords = null,
+    OcrOptions? Ocr = null);
 
 public static class PdfOperationService
 {
@@ -118,7 +119,7 @@ public static class PdfOperationService
             switch (job.Action)
             {
                 case PdfAction.Ocr:
-                    await PdfOcrService.CreateSearchableAsync(source, temp, cancellationToken);
+                    await PdfOcrService.CreateSearchableAsync(source, temp, job.Ocr ?? new OcrOptions(), cancellationToken);
                     results.Add(temp);
                     break;
                 case PdfAction.Merge:

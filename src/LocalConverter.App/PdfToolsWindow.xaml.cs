@@ -51,6 +51,8 @@ public partial class PdfToolsWindow : Window
         FileDownButton.Content = PageDownButton.Content = PdfUiText.MoveDown;
         RemoveButton.Content = PdfUiText.Remove;
         MoreButton.Content = PdfUiText.T("Más páginas", "More pages");
+        ForceOcrBox.Content = PdfUiText.T("Forzar reconocimiento de toda la página (conservar texto existente)",
+            "Recognize the full page (keep existing text)");
         MoreButton.Visibility = Visibility.Collapsed;
         DropTitle.Text = PdfUiText.T("Arrastra aquí tus archivos", "Drop your files here");
         DropSubtitle.Text = PdfUiText.T("o pulsa «Añadir archivos»", "or choose Add files");
@@ -129,6 +131,7 @@ public partial class PdfToolsWindow : Window
         SplitModePanel.Visibility = action == PdfAction.SplitPages ? Visibility.Visible : Visibility.Collapsed;
         CompressionModePanel.Visibility = action == PdfAction.CompressLossless ? Visibility.Visible : Visibility.Collapsed;
         ImageFormatPanel.Visibility = action == PdfAction.PdfToJpg ? Visibility.Visible : Visibility.Collapsed;
+        ForceOcrBox.Visibility = action == PdfAction.Ocr ? Visibility.Visible : Visibility.Collapsed;
         UpdateOptions();
         if (action == PdfAction.ImagesToPdf && _inputs.Any(input => !input.IsImage)) _inputs.Clear();
         if (action != PdfAction.ImagesToPdf && _inputs.Any(input => input.IsImage)) _inputs.Clear();
@@ -725,7 +728,8 @@ public partial class PdfToolsWindow : Window
             var inputs = selectedInputs.Select(file => file.Path).ToArray();
             var password = action == PdfAction.Unlock && !string.IsNullOrEmpty(PasswordBox.Password) ? PasswordBox.Password : input.Password;
             var job = new PdfJob(action, inputs, destination, pages, groups, password, NewPasswordBox.Password, rotation, crop, WatermarkBox.Text,
-                selectedInputs.Select(file => file.Password).ToArray());
+                selectedInputs.Select(file => file.Password).ToArray(),
+                action == PdfAction.Ocr ? new OcrOptions(ForceOcrBox.IsChecked == true ? OcrMode.Force : OcrMode.Automatic) : null);
             _cancellation = new CancellationTokenSource();
             UpdateState();
             BusyBar.Visibility = Visibility.Visible;
