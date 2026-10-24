@@ -48,6 +48,8 @@ public sealed class PdfOperationTests : IDisposable
     public async Task OrganizePagesAndKeepSource()
     {
         var source = CreatePdf("source.pdf", "One", "Two", "Three");
+        await PdfOperationService.ValidatePageCountAsync(source, 3);
+        await Assert.ThrowsAsync<InvalidDataException>(() => PdfOperationService.ValidatePageCountAsync(source, 2));
         var original = File.ReadAllBytes(source);
         var extracted = Path.Combine(_folder, "extracted.pdf");
         await PdfOperationService.ExecuteAsync(new PdfJob(PdfAction.Extract, [source], extracted, [3, 1]));

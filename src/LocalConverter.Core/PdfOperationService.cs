@@ -115,6 +115,10 @@ public static class PdfOperationService
 
             var source = inputs[0];
             var results = new List<string>();
+            var expectedPageCounts = new List<int>();
+            int? sourcePageCount = null;
+            async Task<int> SourcePageCountAsync() => sourcePageCount ??=
+                await GetPageCountAsync(source, cancellationToken: cancellationToken);
             var baseName = Path.GetFileNameWithoutExtension(job.Inputs[0]);
             var temp = Path.Combine(workspace, "result.pdf");
             switch (job.Action)
@@ -122,6 +126,7 @@ public static class PdfOperationService
                 case PdfAction.Ocr:
                     await PdfOcrService.CreateSearchableAsync(source, temp, job.Ocr ?? new OcrOptions(), cancellationToken);
                     results.Add(temp);
+                    expectedPageCounts.Add(await SourcePageCountAsync());
                     break;
                 case PdfAction.Merge:
                     if (inputs.Count < 2) throw new ArgumentException(PdfText.T("Selecciona al menos dos PDF.", "Select at least two PDFs."));
@@ -130,11 +135,15 @@ public static class PdfOperationService
                     mergeArgs.AddRange(["--", temp]);
                     await RunQpdfAsync(mergeArgs, cancellationToken);
                     results.Add(temp);
+                    var mergedPages = 0;
+                    foreach (var input in inputs)
+                        mergedPages = checked(mergedPages + await GetPageCountAsync(input, cancellationToken: cancellationToken));
+                    expectedPageCounts.Add(mergedPages);
                     break;
                 case PdfAction.Extract:
                 case PdfAction.Delete:
                 case PdfAction.Reorder:
-                    var count = await GetPageCountAsync(source, cancellationToken: cancellationToken);
+                    var count = await SourcePageCountAsync();
                     var selected = RequirePages(job.Pages, count);
                     if (job.Action == PdfAction.Reorder && (selected.Count != count || selected.Distinct().Count() != count))
                         throw new ArgumentException(PdfText.T("El nuevo orden debe incluir todas las páginas una sola vez.",
@@ -145,10 +154,11 @@ public static class PdfOperationService
                     if (pages.Length == 0) throw new ArgumentException(PdfText.T("El resultado debe contener al menos una página.", "The result must contain at least one page."));
                     await SelectPagesAsync(source, pages, temp, cancellationToken);
                     results.Add(temp);
+                    expectedPageCounts.Add(pages.Length);
                     break;
                 case PdfAction.SplitPages:
                 case PdfAction.SplitRanges:
-                    var total = await GetPageCountAsync(source, cancellationToken: cancellationToken);
+                    var total = await SourcePageCountAsync();
                     IReadOnlyList<IReadOnlyList<int>> groups = job.Action == PdfAction.SplitPages
                         ? Enumerable.Range(1, total).Select(page => (IReadOnlyList<int>)new[] { page }).ToArray()
                         : job.Groups ?? throw new ArgumentException(PdfText.T("Indica los rangos para separar.", "Enter page ranges to split."));
@@ -159,26 +169,30 @@ public static class PdfOperationService
                         var output = Path.Combine(workspace, $"{baseName}-part-{index + 1:000}.pdf");
                         await SelectPagesAsync(source, pagesInGroup, output, cancellationToken);
                         results.Add(output);
+                        expectedPageCounts.Add(pagesInGroup.Count);
                     }
                     break;
                 case PdfAction.Rotate:
                     if (job.Rotation is not (90 or 180 or 270)) throw new ArgumentException(PdfText.T("Elige 90, 180 o 270 grados.", "Choose 90, 180 or 270 degrees."));
                     var rotatePages = job.Pages is { Count: > 0 }
-                        ? PdfPageSelection.ToQpdfRange(RequirePages(job.Pages, await GetPageCountAsync(source, cancellationToken: cancellationToken)))
+                        ? PdfPageSelection.ToQpdfRange(RequirePages(job.Pages, await SourcePageCountAsync()))
                         : "1-z";
                     await RunQpdfAsync([source, "--rotate=+" + job.Rotation + ":" + rotatePages, temp], cancellationToken);
                     results.Add(temp);
+                    expectedPageCounts.Add(await SourcePageCountAsync());
                     break;
                 case PdfAction.Protect:
                     if (string.IsNullOrEmpty(job.NewPassword)) throw new ArgumentException(PdfText.T("Introduce una contraseña nueva.", "Enter a new password."));
                     var ownerPassword = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
                     await RunQpdfAsync(["--encrypt", job.NewPassword, ownerPassword, "256", "--", source, temp], cancellationToken);
                     results.Add(temp);
+                    expectedPageCounts.Add(await SourcePageCountAsync());
                     break;
                 case PdfAction.Unlock:
                     if (string.IsNullOrEmpty(job.Password)) throw new ArgumentException(PdfText.T("Introduce la contraseña actual.", "Enter the current password."));
                     await RunQpdfAsync(["--decrypt", source, temp], cancellationToken);
                     results.Add(temp);
+                    expectedPageCounts.Add(await SourcePageCountAsync());
                     break;
                 case PdfAction.CompressLossless:
                 case PdfAction.CompressImages:
@@ -189,22 +203,25 @@ public static class PdfOperationService
                     if (new FileInfo(temp).Length >= new FileInfo(source).Length)
                         throw new InvalidOperationException(PdfText.T("Este PDF no se puede reducir con el modo elegido.", "This PDF could not be made smaller with the selected mode."));
                     results.Add(temp);
+                    expectedPageCounts.Add(await SourcePageCountAsync());
                     break;
                 case PdfAction.Crop:
                 case PdfAction.Number:
                 case PdfAction.Watermark:
                     await Task.Run(() => EditPages(job, source, temp, cancellationToken), cancellationToken);
                     results.Add(temp);
+                    expectedPageCounts.Add(await SourcePageCountAsync());
                     break;
                 case PdfAction.ImagesToPdf:
                     await Task.Run(() => ImagesToPdf(inputs, temp, cancellationToken), cancellationToken);
                     results.Add(temp);
+                    expectedPageCounts.Add(inputs.Count);
                     break;
                 case PdfAction.PdfToJpg:
                 case PdfAction.PdfToPng:
                     var exportPages = job.Pages is { Count: > 0 }
-                        ? RequirePages(job.Pages, await GetPageCountAsync(source, cancellationToken: cancellationToken))
-                        : Enumerable.Range(1, await GetPageCountAsync(source, cancellationToken: cancellationToken)).ToArray();
+                        ? RequirePages(job.Pages, await SourcePageCountAsync())
+                        : Enumerable.Range(1, await SourcePageCountAsync()).ToArray();
                     await Task.Run(() =>
                     {
                         using var render = PdfPageRenderer.Render(source, exportPages.Select(page => page - 1), 180).GetEnumerator();
@@ -250,6 +267,19 @@ public static class PdfOperationService
                         "--encryption-file-password=" + job.InputPasswords[protectedIndex], results[0], encrypted], cancellationToken);
                     results[0] = encrypted;
                 }
+            }
+            if (expectedPageCounts.Count > 0)
+            {
+                if (expectedPageCounts.Count != results.Count) throw new InvalidDataException(AppText.DocumentFailed);
+                var resultPassword = job.Action switch
+                {
+                    PdfAction.Protect => job.NewPassword,
+                    PdfAction.Unlock or PdfAction.ImagesToPdf => null,
+                    PdfAction.Merge => job.InputPasswords?.FirstOrDefault(password => !string.IsNullOrEmpty(password)),
+                    _ => job.Password
+                };
+                for (var index = 0; index < results.Count; index++)
+                    await ValidatePageCountAsync(results[index], expectedPageCounts[index], resultPassword, cancellationToken);
             }
             cancellationToken.ThrowIfCancellationRequested();
             foreach (var result in results)
@@ -297,6 +327,15 @@ public static class PdfOperationService
 
     private static Task SelectPagesAsync(string source, IEnumerable<int> pages, string output, CancellationToken cancellationToken) =>
         RunQpdfAsync([source, "--pages", ".", PdfPageSelection.ToQpdfRange(pages), "--", output], cancellationToken);
+
+    internal static async Task ValidatePageCountAsync(string path, int expected, string? password = null,
+        CancellationToken cancellationToken = default)
+    {
+        var actual = await GetPageCountAsync(path, password, cancellationToken);
+        if (actual != expected)
+            throw new InvalidDataException(PdfText.T("El PDF generado no contiene el número esperado de páginas.",
+                "The generated PDF does not contain the expected number of pages."));
+    }
 
     private static string MoveToAvailablePath(string source, string folder, string fileName)
     {
