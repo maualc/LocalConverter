@@ -42,8 +42,10 @@ internal static class PdfDocxConverter
                 "El diseño usa cuadros de texto editables; los elementos gráficos se conservan como imágenes.",
                 "The layout uses editable text boxes; graphical elements are preserved as images."));
         using var graphicsDocument = positioned ? PdfGraphicsDocument.Create(source, cancellationToken) : null;
+        var graphicsDpi = positioned ? Math.Clamp((int)(4096 * 72 / pdf.GetPages()
+            .Max(page => Math.Max(page.Width, page.Height))), 1, 180) : 180;
         using var graphicsPages = graphicsDocument is null ? null : PdfPageRenderer.Render(graphicsDocument.Path,
-            pdf.GetPages().Where(page => page.Rotation.Value == 0).Select(page => page.Number - 1), 180).GetEnumerator();
+            pdf.GetPages().Where(page => page.Rotation.Value == 0).Select(page => page.Number - 1), graphicsDpi).GetEnumerator();
         using var docx = WordprocessingDocument.Create(destination, WordprocessingDocumentType.Document);
         var main = docx.AddMainDocumentPart();
         main.Document = new Document(new Body());

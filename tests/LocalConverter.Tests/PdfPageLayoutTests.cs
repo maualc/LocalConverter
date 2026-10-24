@@ -10,6 +10,34 @@ namespace LocalConverter.Tests;
 public sealed class PdfPageLayoutTests
 {
     [Fact]
+    public async Task OversizedDesignedPageBoundsBackgroundPixelsAndWordPageSize()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "lc-large-design-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var builder = new PdfDocumentBuilder();
+            var page = builder.AddPage(2000, 1000);
+            for (var index = 0; index < 12; index++)
+                page.DrawRectangle(new PdfPoint(50 + index * 140, 100), 100, 150, 0, true);
+            var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+            page.AddText("Large designed page", 24, new PdfPoint(50, 900), font);
+            var source = Path.Combine(folder, "large.pdf");
+            File.WriteAllBytes(source, builder.Build());
+            var result = await ConversionService.ConvertAsync(source, "docx");
+            using var docx = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(result, false);
+            var size = Assert.Single(docx.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.PageSize>());
+            Assert.Equal(31680U, size.Width!.Value);
+            Assert.Equal(15840U, size.Height!.Value);
+            using var image = Assert.Single(docx.MainDocumentPart.ImageParts).GetStream();
+            using var bitmap = SkiaSharp.SKBitmap.Decode(image);
+            Assert.InRange(bitmap.Width, 1, 4096);
+            Assert.InRange(bitmap.Height, 1, 4096);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
     public void AlignedRowsBecomeOneTableButCardPairsDoNot()
     {
         var builder = new PdfDocumentBuilder();
