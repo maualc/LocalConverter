@@ -58,6 +58,19 @@ public sealed class ConversionTests : IDisposable
     }
 
     [Fact]
+    public async Task ConcurrentConversionsPublishDistinctOutputs()
+    {
+        var source = Path.Combine(_folder, "concurrent.png");
+        using (var image = new MagickImage(MagickColors.Blue, 32, 32)) image.Write(source, MagickFormat.Png);
+        var sourceBytes = File.ReadAllBytes(source);
+        var outputs = await Task.WhenAll(Enumerable.Range(0, 8)
+            .Select(_ => ConversionService.ConvertAsync(source, "jpg")));
+        Assert.Equal(8, outputs.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(outputs, output => Assert.True(new FileInfo(output).Length > 0));
+        Assert.Equal(sourceBytes, File.ReadAllBytes(source));
+    }
+
+    [Fact]
     public async Task AnimatedWebpIsRejectedWithoutOutput()
     {
         var source = Path.Combine(_folder, "anim.webp");
@@ -148,6 +161,38 @@ public sealed class ConversionTests : IDisposable
     }
 
     [Fact]
+    public async Task ImageResolutionSurvivesConversionAndMetadataRemoval()
+    {
+        var source = Path.Combine(_folder, "resolution.png");
+        using (var image = new MagickImage(MagickColors.Red, 32, 24))
+        {
+            image.Density = new Density(300, 300);
+            image.Write(source, MagickFormat.Png);
+        }
+        var tiff = await ConversionService.ConvertAsync(source, "tiff",
+            imageOptions: new ImageConversionOptions(KeepMetadata: false));
+        using var original = new MagickImage(source);
+        using var result = new MagickImage(tiff);
+        Assert.InRange(result.Density!.X, original.Density!.X - 0.1, original.Density.X + 0.1);
+        Assert.InRange(result.Density.Y, original.Density.Y - 0.1, original.Density.Y + 0.1);
+    }
+
+    [Fact]
+    public async Task ImageOrientationIsAppliedOnce()
+    {
+        var source = Path.Combine(_folder, "oriented.tiff");
+        using (var image = new MagickImage(MagickColors.Red, 2, 3))
+        {
+            image.Orientation = ImageMagick.Orientation.RightTop;
+            image.Write(source, MagickFormat.Tiff);
+        }
+        var output = await ConversionService.ConvertAsync(source, "png");
+        using var result = new MagickImage(output);
+        Assert.Equal((3u, 2u), (result.Width, result.Height));
+        Assert.Equal(ImageMagick.Orientation.TopLeft, result.Orientation);
+    }
+
+    [Fact]
     public async Task WebpLosslessKeepsPixelValues()
     {
         var source = Path.Combine(_folder, "lossless.png");
@@ -190,10 +235,11 @@ public sealed class ConversionTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_folder, "pages.jpg")));
     }
 
-    [Fact]
+    [Trait("Category", "Integration")]
+    [EngineFact("LOCALCONVERTER_SOFFICE")]
     public async Task RtfToPdfUsesPrivateEngineWhenProvided()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE"))) return;
+        RequireEngine("LOCALCONVERTER_SOFFICE");
         var source = Path.Combine(_folder, "a document.rtf");
         File.WriteAllText(source, @"{\rtf1\ansi LocalConverter test}");
         var original = File.ReadAllBytes(source);
@@ -202,10 +248,11 @@ public sealed class ConversionTests : IDisposable
         Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(result), 0, 4));
     }
 
-    [Fact]
+    [Trait("Category", "Integration")]
+    [EngineFact("LOCALCONVERTER_SOFFICE")]
     public async Task DocxToPdfUsesPrivateEngineWhenProvided()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE"))) return;
+        RequireEngine("LOCALCONVERTER_SOFFICE");
         var source = Path.Combine(_folder, "document.docx");
         using (var file = File.Create(source))
         using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
@@ -249,15 +296,16 @@ public sealed class ConversionTests : IDisposable
         Assert.True(new FileInfo(docx).Length > 0);
         Assert.Equal(original, File.ReadAllBytes(source));
         using var editable = WordprocessingDocument.Open(docx, false);
-        Assert.Contains("First page", editable.MainDocumentPart!.Document.InnerText);
+        Assert.Contains("First page", editable.MainDocumentPart!.Document!.InnerText);
         Assert.Contains("Second page", editable.MainDocumentPart.Document.InnerText);
-        Assert.Equal(0, editable.MainDocumentPart.ImageParts.Count());
+        Assert.Empty(editable.MainDocumentPart.ImageParts);
     }
 
-    [Fact]
+    [Trait("Category", "Integration")]
+    [EngineFact("LOCALCONVERTER_SOFFICE")]
     public async Task PdfToOdtAndRtfRetainsAnIllustration()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE"))) return;
+        RequireEngine("LOCALCONVERTER_SOFFICE");
         var builder = new PdfDocumentBuilder();
         var font = builder.AddStandard14Font(Standard14Font.Helvetica);
         var page = builder.AddPage(PageSize.A4);
@@ -392,8 +440,8 @@ public sealed class ConversionTests : IDisposable
         Assert.Equal(original, File.ReadAllBytes(source));
         using var docx = WordprocessingDocument.Open(result, false);
         Assert.Equal(2, docx.MainDocumentPart!.ImageParts.Count());
-        Assert.DoesNotContain("First page", docx.MainDocumentPart.Document.InnerText);
-        Assert.Equal(2, docx.MainDocumentPart.Document.Descendants<DocumentFormat.OpenXml.Wordprocessing.SectionProperties>().Count());
+        Assert.DoesNotContain("First page", docx.MainDocumentPart.Document!.InnerText);
+        Assert.Single(docx.MainDocumentPart.Document.Descendants<DocumentFormat.OpenXml.Wordprocessing.SectionProperties>());
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE")))
         {
             var rendered = await ConversionService.ConvertAsync(result, "pdf");
@@ -405,17 +453,29 @@ public sealed class ConversionTests : IDisposable
     [Fact]
     public async Task ScannedPdfWithoutTextIsRejected()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_TESSERACT"))) return;
         var source = CreatePdf(withText: false);
         await Assert.ThrowsAsync<InvalidOperationException>(() => ConversionService.ConvertAsync(source, "txt"));
         Assert.False(File.Exists(Path.ChangeExtension(source, ".txt")));
     }
 
     [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public async Task DigitalPdfSkipsOcrWithoutCreatingAnIntermediate()
+    {
+        var source = CreatePdf(withText: true);
+        var destination = Path.Combine(_folder, "unneeded-ocr.pdf");
+
+        Assert.False(await PdfOcrService.CreateSearchableIfNeededAsync(source, destination));
+        Assert.False(File.Exists(destination));
+    }
+
+    [Trait("Category", "Integration")]
+    [EngineFact("LOCALCONVERTER_TESSERACT", "LOCALCONVERTER_QPDF")]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public async Task OcrMakesScannedPdfSearchableAndPreservesDigitalPages()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_TESSERACT"))
-            || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_QPDF"))) return;
+        RequireEngine("LOCALCONVERTER_TESSERACT");
+        RequireEngine("LOCALCONVERTER_QPDF");
         var digital = CreatePdf(withText: true);
         var image = Path.Combine(_folder, "scan.png");
         using (var input = File.OpenRead(digital))
@@ -428,7 +488,7 @@ public sealed class ConversionTests : IDisposable
         var mixed = Path.Combine(_folder, "mixed.pdf");
         await PdfOperationService.ExecuteAsync(new PdfJob(PdfAction.Merge, [digital, scanned], mixed));
         var searchable = Path.Combine(_folder, "mixed-searchable.pdf");
-        await PdfOcrService.CreateSearchableAsync(mixed, searchable);
+        Assert.True(await PdfOcrService.CreateSearchableIfNeededAsync(mixed, searchable));
 
         Assert.Equal(original, File.ReadAllBytes(scanned));
         using var pdf = PdfDocument.Open(searchable);
@@ -440,7 +500,7 @@ public sealed class ConversionTests : IDisposable
 
         var docxPath = await ConversionService.ConvertAsync(scanned, "docx");
         using var editableDocx = WordprocessingDocument.Open(docxPath, false);
-        Assert.Contains("First page", editableDocx.MainDocumentPart!.Document.InnerText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("First page", editableDocx.MainDocumentPart!.Document!.InnerText, StringComparison.OrdinalIgnoreCase);
 
         var cancelled = Path.Combine(_folder, "cancelled.pdf");
         using var cancellation = new CancellationTokenSource();
@@ -449,11 +509,13 @@ public sealed class ConversionTests : IDisposable
         Assert.False(File.Exists(cancelled));
     }
 
-    [Fact]
+    [Trait("Category", "Integration")]
+    [EngineFact("LOCALCONVERTER_TESSERACT", "LOCALCONVERTER_QPDF")]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public async Task OcrRecognizesScannedTextOnPageWithNativePageNumber()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_TESSERACT"))
-            || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_QPDF"))) return;
+        RequireEngine("LOCALCONVERTER_TESSERACT");
+        RequireEngine("LOCALCONVERTER_QPDF");
         var digital = CreatePdf(withText: true);
         var scanImage = Path.Combine(_folder, "numbered-scan.png");
         using (var input = File.OpenRead(digital))
@@ -472,6 +534,19 @@ public sealed class ConversionTests : IDisposable
         Assert.Equal(before.GetPage(1).GetImages().Count(), after.GetPage(1).GetImages().Count());
         Assert.Contains("First page", after.GetPage(1).Text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("1", after.GetPage(1).Text);
+        using (var originalFile = File.OpenRead(mixed))
+        using (var searchableFile = File.OpenRead(searchable))
+        using (var originalPages = Conversion.ToImages(originalFile, [0], leaveOpen: true,
+                   options: new RenderOptions(Dpi: 72)).GetEnumerator())
+        using (var searchablePages = Conversion.ToImages(searchableFile, [0], leaveOpen: true,
+                   options: new RenderOptions(Dpi: 72)).GetEnumerator())
+        {
+            Assert.True(originalPages.MoveNext());
+            Assert.True(searchablePages.MoveNext());
+            using var originalBitmap = originalPages.Current;
+            using var searchableBitmap = searchablePages.Current;
+            Assert.Equal(originalBitmap.Pixels, searchableBitmap.Pixels);
+        }
 
         var forced = Path.Combine(_folder, "forced-numbered.pdf");
         await PdfOperationService.ExecuteAsync(new PdfJob(PdfAction.Ocr, [mixed], forced,
@@ -481,10 +556,11 @@ public sealed class ConversionTests : IDisposable
         Assert.Equal(before.GetPage(1).GetImages().Count(), forcedPdf.GetPage(1).GetImages().Count());
     }
 
-    [Fact]
+    [Trait("Category", "Integration")]
+    [EngineFact("LOCALCONVERTER_FFMPEG")]
     public async Task Mp4ToMp3PreservesOriginalAndUsesNumberedName()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG"))) return;
+        RequireEngine("LOCALCONVERTER_FFMPEG");
         var source = CreateMp4(withAudio: true, "video with spaces.mp4");
         var original = File.ReadAllBytes(source);
         var existing = Path.ChangeExtension(source, ".mp3");
@@ -506,10 +582,11 @@ public sealed class ConversionTests : IDisposable
         Assert.Contains("mp3", probe);
     }
 
-    [Fact]
+    [Trait("Category", "Integration")]
+    [EngineFact("LOCALCONVERTER_FFMPEG")]
     public async Task Mp4WithoutAudioAndDamagedMp4AreRejected()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG"))) return;
+        RequireEngine("LOCALCONVERTER_FFMPEG");
         var silent = CreateMp4(withAudio: false, "silent.mp4");
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ConversionService.ConvertAsync(silent, "mp3"));
         Assert.Equal(AppText.MediaNoAudio, error.Message);
@@ -522,7 +599,8 @@ public sealed class ConversionTests : IDisposable
         Assert.False(File.Exists(Path.ChangeExtension(damaged, ".mp3")));
     }
 
-    [Theory]
+    [Trait("Category", "Integration")]
+    [EngineTheory("LOCALCONVERTER_FFMPEG")]
     [InlineData("avi", "pcm_s16le")]
     [InlineData("mov", "aac")]
     [InlineData("m4a", "aac")]
@@ -533,7 +611,8 @@ public sealed class ConversionTests : IDisposable
     public async Task AdditionalMediaContainersConvertToMp3(string extension, string codec)
     {
         var ffmpeg = Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG");
-        if (string.IsNullOrWhiteSpace(ffmpeg)) return;
+        if (string.IsNullOrWhiteSpace(ffmpeg))
+            throw Xunit.Sdk.SkipException.ForSkip("Set LOCALCONVERTER_FFMPEG to run this integration test.");
         var source = Path.Combine(_folder, "audio with spaces." + extension);
         RunMediaTool(ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
             "-c:a", codec, "-y", source);
@@ -548,10 +627,11 @@ public sealed class ConversionTests : IDisposable
         Assert.Contains(1, progress.Values);
     }
 
-    [Fact]
+    [Trait("Category", "Integration")]
+    [EngineFact("LOCALCONVERTER_FFMPEG")]
     public async Task ExplorerBatchConvertsMp4WithoutOpeningWindow()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG"))) return;
+        RequireEngine("LOCALCONVERTER_FFMPEG");
         var source = CreateMp4(withAudio: true, "batch.mp4");
         var selection = Path.Combine(_folder, "selection.json");
         File.WriteAllText(selection, JsonSerializer.Serialize(new[] { source }));
@@ -563,11 +643,13 @@ public sealed class ConversionTests : IDisposable
         Assert.True(File.Exists(Path.ChangeExtension(source, ".mp3")));
     }
 
-    [Fact]
+    [Trait("Category", "Integration")]
+    [EngineFact("LOCALCONVERTER_FFMPEG")]
     public async Task Mp4WithTwoAudioTracksProducesOneMp3Track()
     {
         var ffmpeg = Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG");
-        if (string.IsNullOrWhiteSpace(ffmpeg)) return;
+        if (string.IsNullOrWhiteSpace(ffmpeg))
+            throw Xunit.Sdk.SkipException.ForSkip("Set LOCALCONVERTER_FFMPEG to run this integration test.");
         var source = Path.Combine(_folder, "two tracks.mp4");
         RunMediaTool(ffmpeg, "-hide_banner", "-loglevel", "error",
             "-f", "lavfi", "-i", "color=c=black:s=32x32:d=1",
@@ -627,6 +709,12 @@ public sealed class ConversionTests : IDisposable
         if (withText) second.AddText("Second page", 12, new PdfPoint(25, 700), font);
         File.WriteAllBytes(source, builder.Build());
         return source;
+    }
+
+    private static void RequireEngine(string variable)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(variable)))
+            throw Xunit.Sdk.SkipException.ForSkip($"Set {variable} to run this integration test.");
     }
 
     private static void Write(ZipArchive zip, string path, string content)

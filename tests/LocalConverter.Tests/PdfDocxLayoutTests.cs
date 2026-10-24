@@ -122,7 +122,7 @@ public sealed class PdfDocxLayoutTests : IDisposable
         AssertValid(docx);
         var main = docx.MainDocumentPart!;
         Assert.Single(main.ImageParts);
-        Assert.Equal(2, main.Document!.Descendants<W.SectionProperties>().Count());
+        Assert.Single(main.Document!.Descendants<W.SectionProperties>());
         var elements = main.Document.Body!.ChildElements.ToArray();
         var before = Array.FindIndex(elements, element => element.InnerText.Contains("Before picture"));
         var image = Array.FindIndex(elements, element => element.Descendants<W.Drawing>().Any());
@@ -202,7 +202,7 @@ public sealed class PdfDocxLayoutTests : IDisposable
     }
 
     [Fact]
-    public async Task BlankPageBetweenTextPagesKeepsThreeSections()
+    public async Task BlankPageBetweenTextPagesKeepsExplicitPageBoundaries()
     {
         var builder = new PdfDocumentBuilder();
         var font = builder.AddStandard14Font(Standard14Font.Helvetica);
@@ -216,7 +216,8 @@ public sealed class PdfDocxLayoutTests : IDisposable
         using var docx = WordprocessingDocument.Open(result, false);
         AssertValid(docx);
         var body = docx.MainDocumentPart!.Document!.Body!;
-        Assert.Equal(3, body.Descendants<W.SectionProperties>().Count());
+        Assert.Single(body.Descendants<W.SectionProperties>());
+        Assert.Equal(2, body.Descendants<W.PageBreakBefore>().Count());
         Assert.Equal(1, body.InnerText.Split("Before blank page", StringSplitOptions.None).Length - 1);
         Assert.Equal(1, body.InnerText.Split("After blank page", StringSplitOptions.None).Length - 1);
         Assert.True(body.ChildElements.ToList().FindIndex(element => element.InnerText.Contains("Before blank page")) <

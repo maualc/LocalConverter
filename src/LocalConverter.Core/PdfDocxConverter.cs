@@ -56,6 +56,13 @@ internal static class PdfDocxConverter
         using var renderedPages = mode == PdfDocxMode.Visual
             ? PdfPageRenderer.Render(source, Enumerable.Range(0, pdf.NumberOfPages), 180).GetEnumerator()
             : null;
+        var pageBreak = false;
+        DocxPageGeometry Geometry(Page page)
+        {
+            var factor = Math.Min(1, MaxPagePoints / Math.Max(page.Width, page.Height));
+            return new DocxPageGeometry(page.Width * factor, page.Height * factor,
+                mode == PdfDocxMode.Visual || positioned && PdfPageLayout.CanPosition(page));
+        }
         for (var index = 0; index < pdf.NumberOfPages; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -63,6 +70,7 @@ internal static class PdfDocxConverter
             var scale = Math.Min(1, MaxPagePoints / Math.Max(page.Width, page.Height));
             var width = page.Width * scale;
             var height = page.Height * scale;
+            var firstChild = body.ChildElements.Count;
             if (mode == PdfDocxMode.Visual)
             {
                 if (renderedPages is null || !renderedPages.MoveNext())
@@ -72,8 +80,10 @@ internal static class PdfDocxConverter
                 using var picture = new MemoryStream();
                 encoded.SaveTo(picture);
                 picture.Position = 0;
-                var paragraph = new Paragraph(new ParagraphProperties(new SpacingBetweenLines { Before = "0", After = "0" }),
-                    new Run(CreateImage(main, picture, width, height, drawingId++)));
+                var paragraph = DocxPagination.AnchorParagraph();
+                var imageId = drawingId++;
+                paragraph.Append(new Run(DocxPagination.FloatImage(CreateImage(main, picture, width, height, imageId),
+                    0, 0, width, height, imageId)));
                 body.Append(paragraph);
             }
             else if (positioned && PdfPageLayout.CanPosition(page))
@@ -86,15 +96,9 @@ internal static class PdfDocxConverter
             }
             else WriteEditablePage(page, main, body, scale, width, listState, ref drawingId, cancellationToken);
 
-            var section = SectionFor(width, height, mode == PdfDocxMode.Visual || positioned && PdfPageLayout.CanPosition(page));
-            if (index < pdf.NumberOfPages - 1)
-            {
-                section.PrependChild(new SectionType { Val = SectionMarkValues.NextPage });
-                if (body.LastChild is not Paragraph last) last = body.AppendChild(new Paragraph());
-                last.ParagraphProperties ??= new ParagraphProperties();
-                last.ParagraphProperties.Append(section);
-            }
-            else body.Append(section);
+            DocxPagination.BeginPage(body, firstChild, pageBreak);
+            pageBreak = DocxPagination.EndPage(body, Geometry(page),
+                index + 1 < pdf.NumberOfPages ? Geometry(pdf.GetPage(index + 2)) : null);
             progress?.Report((index + 1.0) / pdf.NumberOfPages * 0.95);
         }
         main.Document.Save();
@@ -518,11 +522,6 @@ internal static class PdfDocxConverter
         }
         catch { return null; }
     }
-
-    private static SectionProperties SectionFor(double width, double height, bool visual) => new(
-        new DocumentFormat.OpenXml.Wordprocessing.PageSize { Width = (uint)Math.Round(width * 20), Height = (uint)Math.Round(height * 20) },
-        new PageMargin { Top = visual ? 0 : 360, Right = visual ? 0U : 360, Bottom = visual ? 0 : 360,
-            Left = visual ? 0U : 360, Header = 0, Footer = 0, Gutter = 0 });
 
     internal static Drawing CreateImage(MainDocumentPart main, Stream png, double widthPoints, double heightPoints, uint id)
     {

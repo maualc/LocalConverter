@@ -8,7 +8,6 @@ using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Graphics.Colors;
 using V = DocumentFormat.OpenXml.Vml;
-using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
 
 namespace LocalConverter.Core;
 
@@ -20,8 +19,7 @@ internal static class PdfPositionedDocxWriter
         SKBitmap backgroundBitmap, ref uint drawingId, CancellationToken cancellationToken)
     {
         var page = layout.Page;
-        var anchorParagraph = new Paragraph(new ParagraphProperties(new SpacingBetweenLines
-            { Before = "0", After = "0", Line = "1", LineRule = LineSpacingRuleValues.Exact }));
+        var anchorParagraph = DocxPagination.AnchorParagraph();
         body.Append(anchorParagraph);
         if (page.Paths.Count > 0 || page.GetImages().Any())
         {
@@ -29,20 +27,10 @@ internal static class PdfPositionedDocxWriter
             using var encoded = backgroundBitmap.Encode(SKEncodedImageFormat.Png, 100);
             encoded.SaveTo(background);
             background.Position = 0;
-            var drawing = PdfDocxConverter.CreateImage(main, background, page.Width * scale, page.Height * scale, drawingId++);
-            var inline = drawing.GetFirstChild<DW.Inline>()!;
-            var floating = new DW.Anchor(new DW.SimplePosition { X = 0, Y = 0 },
-                new DW.HorizontalPosition(new DW.PositionOffset("0")) { RelativeFrom = DW.HorizontalRelativePositionValues.Page },
-                new DW.VerticalPosition(new DW.PositionOffset("0")) { RelativeFrom = DW.VerticalRelativePositionValues.Page },
-                inline.Extent!.CloneNode(true), new DW.WrapNone(), inline.DocProperties!.CloneNode(true),
-                inline.GetFirstChild<DocumentFormat.OpenXml.Drawing.Graphic>()!.CloneNode(true))
-            {
-                DistanceFromTop = 0U, DistanceFromBottom = 0U, DistanceFromLeft = 0U, DistanceFromRight = 0U,
-                SimplePos = false, RelativeHeight = 0U, BehindDoc = true, Locked = false,
-                LayoutInCell = true, AllowOverlap = true
-            };
-            inline.Remove();
-            drawing.Append(floating);
+            var imageId = drawingId++;
+            var drawing = DocxPagination.FloatImage(PdfDocxConverter.CreateImage(main, background,
+                page.Width * scale, page.Height * scale, imageId), 0, 0,
+                page.Width * scale, page.Height * scale, imageId);
             anchorParagraph.Append(new Run(drawing));
         }
         var tables = layout.FindAlignedTables();
