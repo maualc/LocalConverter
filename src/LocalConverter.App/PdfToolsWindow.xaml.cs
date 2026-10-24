@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -22,6 +23,8 @@ public partial class PdfToolsWindow : Window
     private readonly Dictionary<(string Path, long Modified, int Page, int Dpi), byte[]> _previewCache = [];
     private CancellationTokenSource? _previewCancellation;
     private CancellationTokenSource? _cancellation;
+    private Task<PdfOperationResult>? _operationTask;
+    private bool _allowClose;
     private PdfAction _action = PdfAction.Merge;
     private bool _syncingSelection;
     private int _visiblePages;
@@ -37,6 +40,7 @@ public partial class PdfToolsWindow : Window
     public PdfToolsWindow()
     {
         InitializeComponent();
+        Closing += Window_Closing;
         Closed += (_, _) => { _cancellation?.Cancel(); _previewCancellation?.Cancel(); };
         TitleText.Text = PdfUiText.PdfTools;
         HomeButton.Content = PdfUiText.Home;
@@ -734,7 +738,8 @@ public partial class PdfToolsWindow : Window
             UpdateState();
             BusyBar.Visibility = Visibility.Visible;
             StatusText.Text = PdfUiText.T("Procesando…", "Processing…");
-            var results = await PdfOperationService.ExecuteDetailedAsync(job, _cancellation.Token);
+            _operationTask = PdfOperationService.ExecuteDetailedAsync(job, _cancellation.Token);
+            var results = await _operationTask;
             StatusText.Text = PdfUiText.Success(results.Paths.Count) + Environment.NewLine +
                 string.Join(Environment.NewLine, results.Paths.Take(3));
             if (results.Warnings.Count > 0)
@@ -745,6 +750,7 @@ public partial class PdfToolsWindow : Window
         catch (Exception ex) { StatusText.Text = ex.Message; }
         finally
         {
+            _operationTask = null;
             _cancellation?.Dispose();
             _cancellation = null;
             BusyBar.Visibility = Visibility.Collapsed;
@@ -753,6 +759,17 @@ public partial class PdfToolsWindow : Window
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => _cancellation?.Cancel();
+
+    private async void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (_cancellation is null || _allowClose) return;
+        e.Cancel = true;
+        _cancellation.Cancel();
+        if (_operationTask is not null)
+            try { await _operationTask; } catch (Exception) { }
+        _allowClose = true;
+        Close();
+    }
 
     private void UpdateState()
     {
