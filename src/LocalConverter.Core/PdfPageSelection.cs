@@ -7,6 +7,7 @@ public static class PdfPageSelection
         if (pageCount < 1) throw new ArgumentOutOfRangeException(nameof(pageCount));
         if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException(PdfText.T("Selecciona al menos una página.", "Select at least one page."), nameof(value));
         var pages = new List<int>();
+        var seen = new HashSet<int>();
         foreach (var part in value.Split(',', StringSplitOptions.TrimEntries))
         {
             var ends = part.Split('-', StringSplitOptions.TrimEntries);
@@ -18,13 +19,28 @@ public static class PdfPageSelection
                 throw new ArgumentException(PdfText.T($"Rango de páginas no válido: {part}", $"Invalid page range: {part}"), nameof(value));
             for (var page = first; page <= last; page++)
             {
-                if (!pages.Contains(page)) pages.Add(page);
+                if (seen.Add(page)) pages.Add(page);
             }
         }
         return pages;
     }
 
-    public static string ToQpdfRange(IEnumerable<int> pages) => string.Join(',', pages);
+    public static string ToQpdfRange(IEnumerable<int> pages)
+    {
+        var ordered = pages.ToArray();
+        if (ordered.Length == 0) return string.Empty;
+        var ranges = new List<string>();
+        for (var index = 0; index < ordered.Length;)
+        {
+            var first = ordered[index];
+            var last = first;
+            while (index + 1 < ordered.Length && ordered[index + 1] == last + 1)
+                last = ordered[++index];
+            ranges.Add(first == last ? first.ToString() : $"{first}-{last}");
+            index++;
+        }
+        return string.Join(',', ranges);
+    }
 
     public static string Format(IEnumerable<int> pages)
     {
