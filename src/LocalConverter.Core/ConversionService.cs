@@ -13,6 +13,15 @@ public enum ImageOutput { Jpg, Png, Webp, Bmp, Tiff, Avif }
 
 public static class ConversionService
 {
+    public static async Task<ConversionResult> ConvertDetailedAsync(string source, string target,
+        CancellationToken cancellationToken = default, IProgress<double>? progress = null,
+        PdfDocxMode pdfDocxMode = PdfDocxMode.Editable, ImageConversionOptions? imageOptions = null)
+    {
+        using var warnings = new WarningScope();
+        var path = await ConvertAsync(source, target, cancellationToken, progress, pdfDocxMode, imageOptions);
+        return new ConversionResult(path, warnings.Warnings.ToArray());
+    }
+
     public static InputKind Classify(string path) => ConversionCatalog.Classify(path);
 
     public static bool IsSameImageFormat(string source, ImageOutput output)
@@ -33,7 +42,8 @@ public static class ConversionService
         ConvertAsync(source, output.ToString().ToLowerInvariant(), cancellationToken);
 
     public static async Task<string> ConvertAsync(string source, string target, CancellationToken cancellationToken = default,
-        IProgress<double>? progress = null, PdfDocxMode pdfDocxMode = PdfDocxMode.Editable)
+        IProgress<double>? progress = null, PdfDocxMode pdfDocxMode = PdfDocxMode.Editable,
+        ImageConversionOptions? imageOptions = null)
     {
         if (!File.Exists(source)) throw new FileNotFoundException(AppText.FileNotFound, source);
         if (Classify(source) == InputKind.Image &&
@@ -43,7 +53,8 @@ public static class ConversionService
         progress?.Report(0);
         return Classify(source) switch
         {
-            InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true), progress, cancellationToken), cancellationToken),
+            InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true),
+                imageOptions ?? new ImageConversionOptions(), progress, cancellationToken), cancellationToken),
             InputKind.Document => await ConvertDocumentAsync(source, target.ToLowerInvariant(), cancellationToken, progress),
             InputKind.Pdf => await ConvertPdfAsync(source, target.ToLowerInvariant(), cancellationToken, progress, pdfDocxMode),
             InputKind.Media => await ConvertMediaAsync(source, cancellationToken, progress),
@@ -181,8 +192,10 @@ public static class ConversionService
         TimeSpan? timeout = null, TimeSpan? inactivityTimeout = null) =>
         ExternalProcess.RunAsync(executable, arguments, cancellationToken, timeout, inactivityTimeout, onOutputLine);
 
-    private static string ConvertImage(string source, ImageOutput output, IProgress<double>? progress, CancellationToken cancellationToken)
+    private static string ConvertImage(string source, ImageOutput output, ImageConversionOptions options,
+        IProgress<double>? progress, CancellationToken cancellationToken)
     {
+        options.Validate();
         var extension = output switch
         {
             ImageOutput.Jpg => ".jpg", ImageOutput.Png => ".png", ImageOutput.Webp => ".webp",
@@ -198,24 +211,45 @@ public static class ConversionService
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using var frames = new MagickImageCollection(source);
-            if (frames.Count != 1) throw new NotSupportedException(AppText.MultiFrameImage);
+            ConfigureImageResources();
+            using (var frames = new MagickImageCollection())
+            {
+                frames.Ping(source);
+                if (frames.Count != 1) throw new NotSupportedException(AppText.MultiFrameImage);
+                var pixels = checked((long)frames[0].Width * frames[0].Height);
+                if (pixels > 100_000_000) throw new NotSupportedException(AppText.ImageTooLarge);
+            }
             cancellationToken.ThrowIfCancellationRequested();
+            using var frame = new MagickImage(source);
+            var originalDepth = frame.Depth;
+            if (originalDepth > 8 && (output is not (ImageOutput.Png or ImageOutput.Tiff) || !options.PreserveHighBitDepth))
+                WarningScope.Add("IMAGE_PRECISION_REDUCED", AppText.ImagePrecisionReduced);
             progress?.Report(0.3);
-            var frame = frames[0];
             frame.AutoOrient();
+            if (!options.KeepMetadata)
+            {
+                foreach (var profile in new[] { "exif", "iptc", "xmp" }) frame.RemoveProfile(profile);
+            }
+            if (output is ImageOutput.Png or ImageOutput.Tiff)
+                frame.Depth = options.PreserveHighBitDepth ? Math.Min(originalDepth, 16u) : 8u;
+            else frame.Depth = 8;
             if (output == ImageOutput.Jpg)
             {
-                using var white = new MagickImage(MagickColors.White, frame.Width, frame.Height);
-                white.Composite(frame, CompositeOperator.Over);
-                white.Quality = 90;
-                white.Write(temp, format);
+                frame.BackgroundColor = new MagickColor(options.JpegBackground);
+                frame.Alpha(AlphaAction.Remove);
+                frame.Quality = (uint)options.Quality;
             }
             else
             {
-                if (output is ImageOutput.Webp or ImageOutput.Avif) frame.Quality = 90;
-                frame.Write(temp, format);
+                if (output is ImageOutput.Webp or ImageOutput.Avif)
+                    frame.Quality = (uint)(output == ImageOutput.Avif && options.Lossless ? 100 : options.Quality);
+                if (output == ImageOutput.Webp && options.Lossless)
+                    frame.Settings.SetDefine(MagickFormat.WebP, "lossless", true);
+                if (output == ImageOutput.Avif && options.Lossless)
+                    frame.Settings.SetDefine("heic:chroma", "444");
+                if (output == ImageOutput.Tiff) frame.SetCompression(CompressionMethod.Zip);
             }
+            frame.Write(temp, format);
             progress?.Report(0.9);
             cancellationToken.ThrowIfCancellationRequested();
             var result = MoveToAvailableName(temp, source, extension);
@@ -223,6 +257,24 @@ public static class ConversionService
             return result;
         }
         finally { TryDelete(temp); }
+    }
+
+    private static readonly object ImageResourceLock = new();
+    private static bool _imageResourcesConfigured;
+
+    private static void ConfigureImageResources()
+    {
+        lock (ImageResourceLock)
+        {
+            if (_imageResourcesConfigured) return;
+            var tempDirectory = Path.Combine(Path.GetTempPath(), "LocalConverter", "magick");
+            Directory.CreateDirectory(tempDirectory);
+            MagickNET.SetTempDirectory(tempDirectory);
+            var limits = new ImageMagick.Factories.MagickFactory().ResourceLimits;
+            limits.Memory = 512UL * 1024 * 1024;
+            limits.Disk = 2UL * 1024 * 1024 * 1024;
+            _imageResourcesConfigured = true;
+        }
     }
 
     private static async Task<string> ConvertDocumentAsync(string source, string target, CancellationToken cancellationToken, IProgress<double>? progress)

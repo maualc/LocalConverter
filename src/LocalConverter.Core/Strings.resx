@@ -38,6 +38,15 @@
   <data name="Converting" xml:space="preserve"><value>Converting…</value></data>
   <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="Cancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="ImageTooLarge" xml:space="preserve"><value>The image exceeds the 100-megapixel limit.</value></data>
+  <data name="AdvancedImageOptions" xml:space="preserve"><value>Advanced image options</value></data>
+  <data name="ImageQuality" xml:space="preserve"><value>JPG, WEBP and AVIF quality</value></data>
+  <data name="ImageLossless" xml:space="preserve"><value>Lossless WEBP/AVIF</value></data>
+  <data name="ImageKeepMetadata" xml:space="preserve"><value>Keep compatible metadata</value></data>
+  <data name="ImageKeepDepth" xml:space="preserve"><value>Keep 16-bit depth in PNG/TIFF</value></data>
+  <data name="JpegBackground" xml:space="preserve"><value>JPG background (RGB hex)</value></data>
+  <data name="ImagePrecisionReduced" xml:space="preserve"><value>Color depth was reduced to 8 bits.</value></data>
+  <data name="Warning" xml:space="preserve"><value>Warning</value></data>
   <data name="SkippedSameFormat" xml:space="preserve"><value>Skipped: already in that format</value></data>
   <data name="SkippedUnavailable" xml:space="preserve"><value>Skipped: this file cannot use the selected output format</value></data>
   <data name="Done" xml:space="preserve"><value>Done: {0}</value></data>

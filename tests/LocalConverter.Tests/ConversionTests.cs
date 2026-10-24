@@ -130,6 +130,53 @@ public sealed class ConversionTests : IDisposable
     }
 
     [Fact]
+    public async Task HighDepthPngAndTiffRemainHighDepthUnlessRequestedOtherwise()
+    {
+        var source = Path.Combine(_folder, "high-depth.png");
+        using (var image = new MagickImage(new MagickColor(5001, 20003, 40007), 3, 3))
+        {
+            image.Depth = 16;
+            image.Write(source, MagickFormat.Png);
+        }
+        var tiff = await ConversionService.ConvertAsync(source, "tiff");
+        using (var output = new MagickImage(tiff)) Assert.Equal(16u, output.Depth);
+        var lowDepth = await ConversionService.ConvertAsync(source, "tiff",
+            imageOptions: new ImageConversionOptions(PreserveHighBitDepth: false));
+        using (var output = new MagickImage(lowDepth)) Assert.Equal(8u, output.Depth);
+        var reduced = await ConversionService.ConvertDetailedAsync(source, "jpg");
+        Assert.Contains(reduced.Warnings, warning => warning.Code == "IMAGE_PRECISION_REDUCED");
+    }
+
+    [Fact]
+    public async Task WebpLosslessKeepsPixelValues()
+    {
+        var source = Path.Combine(_folder, "lossless.png");
+        using (var image = new MagickImage(MagickColors.Red, 3, 3)) image.Write(source, MagickFormat.Png);
+        var output = await ConversionService.ConvertAsync(source, "webp",
+            imageOptions: new ImageConversionOptions(Lossless: true));
+        using var imageResult = new MagickImage(output);
+        Assert.Equal(65535, imageResult.GetPixels().GetPixel(1, 1).ToColor()!.R);
+    }
+
+    [Fact]
+    public async Task AvifLosslessKeepsPixelValues()
+    {
+        var source = Path.Combine(_folder, "lossless-avif.png");
+        using (var image = new MagickImage(new MagickColor(12336, 23387, 34438), 3, 3))
+        {
+            image.Depth = 8;
+            image.Write(source, MagickFormat.Png);
+        }
+        var output = await ConversionService.ConvertAsync(source, "avif",
+            imageOptions: new ImageConversionOptions(Lossless: true));
+        using var before = new MagickImage(source);
+        using var after = new MagickImage(output);
+        var expected = before.GetPixels().GetPixel(1, 1).ToColor()!;
+        var actual = after.GetPixels().GetPixel(1, 1).ToColor()!;
+        Assert.Equal((expected.R, expected.G, expected.B), (actual.R, actual.G, actual.B));
+    }
+
+    [Fact]
     public async Task MultiPageTiffIsRejectedWithoutOutput()
     {
         var source = Path.Combine(_folder, "pages.tiff");

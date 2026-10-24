@@ -144,6 +144,17 @@
                         <TextBlock Text="{x:Static text:AppText.ConvertTo}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <ComboBox x:Name="ImageFormat" Width="118" SelectedIndex="0"/>
                     </StackPanel>
+                    <Expander Header="{x:Static text:AppText.AdvancedImageOptions}" Margin="0,8,0,0">
+                        <StackPanel Margin="0,6,0,0">
+                            <TextBlock Text="{x:Static text:AppText.ImageQuality}"/>
+                            <Slider x:Name="ImageQuality" Minimum="1" Maximum="100" Value="90" TickFrequency="1" IsSnapToTickEnabled="True" Width="180" HorizontalAlignment="Left"/>
+                            <CheckBox x:Name="ImageLossless" Content="{x:Static text:AppText.ImageLossless}" Margin="0,4,0,0"/>
+                            <CheckBox x:Name="ImageKeepMetadata" Content="{x:Static text:AppText.ImageKeepMetadata}" IsChecked="True" Margin="0,4,0,0"/>
+                            <CheckBox x:Name="ImageKeepDepth" Content="{x:Static text:AppText.ImageKeepDepth}" IsChecked="True" Margin="0,4,0,0"/>
+                            <TextBlock Text="{x:Static text:AppText.JpegBackground}" Margin="0,5,0,0"/>
+                            <TextBox x:Name="ImageBackground" Text="#FFFFFF" Width="90" HorizontalAlignment="Left"/>
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Margin="20,0,0,0">
                     <TextBlock Text="{x:Static text:AppText.Documents}" FontWeight="Bold" FontSize="15"/>

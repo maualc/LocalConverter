@@ -68,6 +68,7 @@ public partial class MainWindow : Window
         AddButton.IsEnabled = !_busy;
         HomeNavigation.IsEnabled = PdfNavigation.IsEnabled = !_busy;
         ImageFormat.IsEnabled = DocumentFormat.IsEnabled = MediaFormat.IsEnabled = PdfDocxModeSelector.IsEnabled = !_busy;
+        ImageQuality.IsEnabled = ImageLossless.IsEnabled = ImageKeepMetadata.IsEnabled = ImageKeepDepth.IsEnabled = ImageBackground.IsEnabled = !_busy;
         CancelButton.Visibility = _busy ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -154,6 +155,8 @@ public partial class MainWindow : Window
         var target = ((string)ImageFormat.SelectedItem).ToLowerInvariant();
         var documentTarget = ((string)DocumentFormat.SelectedItem).ToLowerInvariant();
         var mediaTarget = ((string)MediaFormat.SelectedItem).ToLowerInvariant();
+        var imageOptions = new ImageConversionOptions((int)ImageQuality.Value, ImageLossless.IsChecked == true,
+            ImageKeepMetadata.IsChecked == true, ImageKeepDepth.IsChecked == true, ImageBackground.Text);
         var files = Files.ToArray();
         var pdfDocxMode = PdfDocxModeSelector.SelectedIndex == 1 ? PdfDocxMode.Visual : PdfDocxMode.Editable;
         var targets = files.ToDictionary(item => item, item => item.SelectedTarget.Target ??
@@ -197,11 +200,13 @@ public partial class MainWindow : Window
                     if (item.State != FileState.Converting) return;
                     item.ProgressPercent = Math.Max(item.ProgressPercent, Math.Clamp(fraction * 100, 0, 99));
                 });
-                var result = await ConversionService.ConvertAsync(item.Path, selectedTarget, _cancellation.Token,
-                    progress: fileProgress, pdfDocxMode: pdfDocxMode);
+                var result = await ConversionService.ConvertDetailedAsync(item.Path, selectedTarget, _cancellation.Token,
+                    progress: fileProgress, pdfDocxMode: pdfDocxMode, imageOptions: imageOptions);
                 item.ProgressPercent = 100;
                 item.State = FileState.Done;
-                item.Status = string.Format(AppText.Done, System.IO.Path.GetFileName(result));
+                item.Status = string.Format(AppText.Done, System.IO.Path.GetFileName(result.Path));
+                if (result.Warnings.Count > 0)
+                    item.Status += " — " + AppText.Warning + ": " + string.Join("; ", result.Warnings.Select(w => w.Message));
             }
             catch (OperationCanceledException)
             {

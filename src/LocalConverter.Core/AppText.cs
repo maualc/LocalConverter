@@ -41,6 +41,15 @@ public static class AppText
     public static string Converting => Get(nameof(Converting));
     public static string Cancel => Get(nameof(Cancel));
     public static string Cancelled => Get(nameof(Cancelled));
+    public static string ImageTooLarge => Get(nameof(ImageTooLarge));
+    public static string AdvancedImageOptions => Get(nameof(AdvancedImageOptions));
+    public static string ImageQuality => Get(nameof(ImageQuality));
+    public static string ImageLossless => Get(nameof(ImageLossless));
+    public static string ImageKeepMetadata => Get(nameof(ImageKeepMetadata));
+    public static string ImageKeepDepth => Get(nameof(ImageKeepDepth));
+    public static string JpegBackground => Get(nameof(JpegBackground));
+    public static string ImagePrecisionReduced => Get(nameof(ImagePrecisionReduced));
+    public static string Warning => Get(nameof(Warning));
     public static string SkippedSameFormat => Get(nameof(SkippedSameFormat));
     public static string SkippedUnavailable => Get(nameof(SkippedUnavailable));
     public static string Done => Get(nameof(Done));
