@@ -1,19 +1,40 @@
-using System.Diagnostics;
 using PDFtoImage;
+using PdfSharp.Drawing;
+using PdfSharp.Pdf.IO;
+using SkiaSharp;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
 
 namespace LocalConverter.Core;
+
+public enum OcrMode { Automatic, Force }
+public sealed record OcrOptions(OcrMode Mode = OcrMode.Automatic);
 
 public static class PdfOcrService
 {
     public static bool NeedsOcr(string source)
     {
         using var pdf = PdfDocument.Open(source);
-        // A truly blank or vector-only page has nothing for OCR to read.
-        return pdf.GetPages().Any(page => page.Letters.Count == 0 && page.GetImages().Any());
+        return pdf.GetPages().Any(page => page.GetImages().Any() && page.Letters.Count == 0);
     }
 
-    public static async Task CreateSearchableAsync(string source, string destination,
+    public static async Task<bool> NeedsOcrAsync(string source, CancellationToken cancellationToken = default) =>
+        await Task.Run(() =>
+        {
+            using var pdf = PdfDocument.Open(source);
+            foreach (var page in pdf.GetPages())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (page.GetImages().Any()) return true;
+            }
+            return false;
+        }, cancellationToken);
+
+    public static Task CreateSearchableAsync(string source, string destination,
+        CancellationToken cancellationToken = default, IProgress<double>? progress = null) =>
+        CreateSearchableAsync(source, destination, new OcrOptions(), cancellationToken, progress);
+
+    public static async Task CreateSearchableAsync(string source, string destination, OcrOptions options,
         CancellationToken cancellationToken = default, IProgress<double>? progress = null)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("OCR is supported on Windows.");
@@ -22,81 +43,113 @@ public static class PdfOcrService
         if (string.IsNullOrWhiteSpace(tesseract))
             tesseract = Path.Combine(AppContext.BaseDirectory, "engine", "tesseract", "tesseract.exe");
         var tessdata = Environment.GetEnvironmentVariable("LOCALCONVERTER_TESSDATA");
-        if (string.IsNullOrWhiteSpace(tessdata))
-            tessdata = Path.Combine(Path.GetDirectoryName(tesseract)!, "tessdata");
+        if (string.IsNullOrWhiteSpace(tessdata)) tessdata = Path.Combine(Path.GetDirectoryName(tesseract)!, "tessdata");
         if (!File.Exists(tesseract) || !File.Exists(Path.Combine(tessdata, "eng.traineddata"))
             || !File.Exists(Path.Combine(tessdata, "spa.traineddata")))
             throw new FileNotFoundException(AppText.OcrEngineMissing);
-        var qpdf = Environment.GetEnvironmentVariable("LOCALCONVERTER_QPDF");
-        if (string.IsNullOrWhiteSpace(qpdf))
-            qpdf = Path.Combine(AppContext.BaseDirectory, "engine", "qpdf", "bin", "qpdf.exe");
-        if (!File.Exists(qpdf)) throw new FileNotFoundException(AppText.EngineMissing, qpdf);
 
         var workspace = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destination))!,
             ".localconverter-ocr-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workspace);
         try
         {
-            using var pdf = PdfDocument.Open(source);
-            var pieces = new List<(string Path, int Page)>();
-            for (var index = 0; index < pdf.NumberOfPages; index++)
+            using var sourcePdf = PdfDocument.Open(source);
+            using var overlay = new PdfSharp.Pdf.PdfDocument();
+            var imported = new List<PdfSharp.Pdf.PdfDocument>();
+            var recognizedPages = 0;
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var page = pdf.GetPage(index + 1);
-                if (page.Letters.Count > 0)
-                    pieces.Add((source, index + 1));
+                for (var index = 0; index < sourcePdf.NumberOfPages; index++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var page = sourcePdf.GetPage(index + 1);
+                    if (options.Mode == OcrMode.Automatic && !page.GetImages().Any())
+                    {
+                        AddBlankPage(overlay, page);
+                        continue;
+                    }
+                    var image = Path.Combine(workspace, $"page-{index + 1}.png");
+                    try
+                    {
+                        using (var input = File.OpenRead(source))
+                            Conversion.SavePng(image, input, page: index, options: new RenderOptions(Dpi: 300));
+                        MaskNativeTextAndNonImageAreas(image, page, options.Mode);
+                        var baseName = Path.Combine(workspace, $"ocr-{index + 1}");
+                        var result = await ExternalProcess.RunAsync(tesseract,
+                            [image, baseName, "-l", "spa+eng", "--tessdata-dir", tessdata, "--dpi", "300",
+                                "-c", "tessedit_create_pdf=1", "-c", "textonly_pdf=1"],
+                            cancellationToken, TimeSpan.FromMinutes(2));
+                        var textPage = baseName + ".pdf";
+                        if (result.ExitCode != 0 || !File.Exists(textPage)) throw new InvalidDataException(AppText.OcrFailed);
+                        var importedPage = PdfReader.Open(textPage, PdfDocumentOpenMode.Import);
+                        imported.Add(importedPage);
+                        overlay.AddPage(importedPage.Pages[0]);
+                        recognizedPages++;
+                    }
+                    finally { try { File.Delete(image); } catch (IOException) { } }
+                    progress?.Report((index + 1.0) / sourcePdf.NumberOfPages * 0.85);
+                }
+                var staged = Path.Combine(workspace, "result.pdf");
+                if (recognizedPages == 0) File.Copy(source, staged);
                 else
                 {
-                    var image = Path.Combine(workspace, $"page-{index + 1}.png");
-                    using (var input = File.OpenRead(source))
-                        Conversion.SavePng(image, input, page: index, options: new RenderOptions(Dpi: 300));
-                    var baseName = Path.Combine(workspace, $"ocr-{index + 1}");
-                    await RunAsync(tesseract, [image, baseName, "-l", "spa+eng", "--tessdata-dir", tessdata,
-                        "-c", "tessedit_create_pdf=1"], cancellationToken);
-                    var searchablePage = baseName + ".pdf";
-                    if (!File.Exists(searchablePage)) throw new InvalidDataException(AppText.OcrFailed);
-                    pieces.Add((searchablePage, 1));
+                    var overlayPath = Path.Combine(workspace, "overlay.pdf");
+                    overlay.Save(overlayPath);
+                    await QpdfTool.RunAsync([source, "--overlay", overlayPath, "--", staged], cancellationToken);
+                    if (!File.Exists(staged) || new FileInfo(staged).Length == 0)
+                        throw new InvalidDataException(AppText.OcrFailed);
                 }
-                progress?.Report((index + 1.0) / pdf.NumberOfPages * 0.85);
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(staged, destination);
+                progress?.Report(1);
             }
-            var staged = Path.Combine(workspace, "result.pdf");
-            var args = new List<string> { "--empty", "--pages" };
-            foreach (var piece in pieces)
-            {
-                args.Add(piece.Path);
-                args.Add(piece.Page.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            }
-            args.Add("--");
-            args.Add(staged);
-            await RunAsync(qpdf, args, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!File.Exists(staged)) throw new InvalidDataException(AppText.OcrFailed);
-            File.Move(staged, destination);
-            progress?.Report(1);
+            finally { foreach (var pdf in imported) pdf.Dispose(); }
         }
         finally { try { Directory.Delete(workspace, true); } catch { } }
     }
 
-    private static async Task RunAsync(string executable, IEnumerable<string> arguments, CancellationToken cancellationToken)
+    private static void AddBlankPage(PdfSharp.Pdf.PdfDocument overlay, Page source)
     {
-        var info = new ProcessStartInfo(executable)
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true
-        };
-        foreach (var argument in arguments) info.ArgumentList.Add(argument);
-        using var process = Process.Start(info) ?? throw new IOException(AppText.OcrFailed);
-        var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
-        try { await process.WaitForExitAsync(cancellationToken); }
-        catch (OperationCanceledException)
-        {
-            if (!process.HasExited) process.Kill(entireProcessTree: true);
-            throw;
-        }
-        await stdout;
-        var error = await stderr;
-        if (process.ExitCode != 0)
-            throw new InvalidDataException(string.IsNullOrWhiteSpace(error) ? AppText.OcrFailed : error.Trim());
+        var page = overlay.AddPage();
+        page.Width = XUnit.FromPoint(source.Width);
+        page.Height = XUnit.FromPoint(source.Height);
     }
+
+    private static void MaskNativeTextAndNonImageAreas(string imagePath, Page page, OcrMode mode)
+    {
+        using var bitmap = SKBitmap.Decode(imagePath) ?? throw new InvalidDataException(AppText.OcrFailed);
+        using var output = new SKBitmap(bitmap.Width, bitmap.Height);
+        using var canvas = new SKCanvas(output);
+        canvas.Clear(SKColors.White);
+        var scaleX = bitmap.Width / page.Width;
+        var scaleY = bitmap.Height / page.Height;
+        if (mode == OcrMode.Force)
+            canvas.DrawBitmap(bitmap, 0, 0, new SKSamplingOptions());
+        else
+        {
+            foreach (var image in page.GetImages())
+            {
+                var rect = ToPixels(image.BoundingBox.Left, image.BoundingBox.Top,
+                    image.BoundingBox.Right, image.BoundingBox.Bottom, page.Height, scaleX, scaleY);
+                canvas.DrawBitmap(bitmap, rect, rect, new SKSamplingOptions());
+            }
+        }
+        using var white = new SKPaint { Color = SKColors.White };
+        foreach (var letter in page.Letters)
+        {
+            var box = letter.BoundingBox;
+            var rect = ToPixels(box.Left, box.Top, box.Right, box.Bottom, page.Height, scaleX, scaleY);
+            rect.Inflate(3, 3);
+            canvas.DrawRect(rect, white);
+        }
+        canvas.Flush();
+        using var encoded = output.Encode(SKEncodedImageFormat.Png, 100);
+        using var stream = File.Create(imagePath);
+        encoded.SaveTo(stream);
+    }
+
+    private static SKRect ToPixels(double left, double top, double right, double bottom,
+        double pageHeight, double scaleX, double scaleY) =>
+        new((float)(left * scaleX), (float)((pageHeight - top) * scaleY),
+            (float)(right * scaleX), (float)((pageHeight - bottom) * scaleY));
 }

@@ -373,6 +373,31 @@ public sealed class ConversionTests : IDisposable
     }
 
     [Fact]
+    public async Task OcrRecognizesScannedTextOnPageWithNativePageNumber()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_TESSERACT"))
+            || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_QPDF"))) return;
+        var digital = CreatePdf(withText: true);
+        var scanImage = Path.Combine(_folder, "numbered-scan.png");
+        using (var input = File.OpenRead(digital))
+            Conversion.SavePng(scanImage, input, page: 0, options: new RenderOptions(Dpi: 300));
+        var scan = Path.Combine(_folder, "numbered-scan.pdf");
+        await PdfOperationService.ExecuteAsync(new PdfJob(PdfAction.ImagesToPdf, [scanImage], scan));
+        var mixed = Path.Combine(_folder, "scan-with-number.pdf");
+        await PdfOperationService.ExecuteAsync(new PdfJob(PdfAction.Number, [scan], mixed));
+        var searchable = Path.Combine(_folder, "searchable-numbered.pdf");
+
+        Assert.True(await PdfOcrService.NeedsOcrAsync(mixed));
+        await PdfOcrService.CreateSearchableAsync(mixed, searchable);
+
+        using var before = PdfDocument.Open(mixed);
+        using var after = PdfDocument.Open(searchable);
+        Assert.Equal(before.GetPage(1).GetImages().Count(), after.GetPage(1).GetImages().Count());
+        Assert.Contains("First page", after.GetPage(1).Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("1", after.GetPage(1).Text);
+    }
+
+    [Fact]
     public async Task Mp4ToMp3PreservesOriginalAndUsesNumberedName()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG"))) return;

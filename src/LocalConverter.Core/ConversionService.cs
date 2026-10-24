@@ -61,7 +61,7 @@ public static class ConversionService
             try
             {
                 var input = source;
-                if (pdfDocxMode == PdfDocxMode.Editable && PdfOcrService.NeedsOcr(source))
+                if (pdfDocxMode == PdfDocxMode.Editable && await PdfOcrService.NeedsOcrAsync(source, cancellationToken))
                 {
                     await PdfOcrService.CreateSearchableAsync(source, ocrPdf, cancellationToken);
                     input = ocrPdf;
@@ -80,7 +80,7 @@ public static class ConversionService
             var textPath = Path.Combine(jobDir, Path.GetFileNameWithoutExtension(source) + ".txt");
             var ocrPdf = Path.Combine(jobDir, "searchable.pdf");
             var input = source;
-            if (PdfOcrService.NeedsOcr(source))
+            if (await PdfOcrService.NeedsOcrAsync(source, cancellationToken))
             {
                 await PdfOcrService.CreateSearchableAsync(source, ocrPdf, cancellationToken);
                 input = ocrPdf;
