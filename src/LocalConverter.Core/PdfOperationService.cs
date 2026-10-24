@@ -203,14 +203,20 @@ public static class PdfOperationService
                     var exportPages = job.Pages is { Count: > 0 }
                         ? RequirePages(job.Pages, await GetPageCountAsync(source, cancellationToken: cancellationToken))
                         : Enumerable.Range(1, await GetPageCountAsync(source, cancellationToken: cancellationToken)).ToArray();
-                    foreach (var page in exportPages)
+                    await Task.Run(() =>
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var suffix = job.Action == PdfAction.PdfToJpg ? ".jpg" : ".png";
-                        var output = Path.Combine(workspace, $"{baseName}-page-{page:000}" + suffix);
-                        await Task.Run(() => RenderPage(source, page - 1, output, job.Action == PdfAction.PdfToJpg), cancellationToken);
-                        results.Add(output);
-                    }
+                        using var render = PdfPageRenderer.Render(source, exportPages.Select(page => page - 1), 180).GetEnumerator();
+                        foreach (var page in exportPages)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            if (!render.MoveNext()) throw new InvalidDataException("PDF rendering stopped before the selected pages were complete.");
+                            using var bitmap = render.Current;
+                            var jpeg = job.Action == PdfAction.PdfToJpg;
+                            var output = Path.Combine(workspace, $"{baseName}-page-{page:000}" + (jpeg ? ".jpg" : ".png"));
+                            PdfPageRenderer.Save(bitmap, output, jpeg);
+                            results.Add(output);
+                        }
+                    }, cancellationToken);
                     break;
                 default: throw new ArgumentOutOfRangeException(nameof(job.Action));
             }

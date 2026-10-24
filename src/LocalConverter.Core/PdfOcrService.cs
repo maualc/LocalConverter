@@ -57,15 +57,20 @@ public static class PdfOcrService
         {
             using var sourcePdf = PdfDocument.Open(source);
             using var overlay = new PdfSharp.Pdf.PdfDocument();
+            var pages = sourcePdf.GetPages().ToArray();
+            var renderIndexes = Enumerable.Range(0, pages.Length)
+                .Where(index => options.Mode == OcrMode.Force || pages[index].GetImages().Any()).ToArray();
+            var renderSet = renderIndexes.ToHashSet();
+            using var renderedPages = PdfPageRenderer.Render(source, renderIndexes, 300).GetEnumerator();
             var imported = new List<PdfSharp.Pdf.PdfDocument>();
             var recognizedPages = 0;
             try
             {
-                for (var index = 0; index < sourcePdf.NumberOfPages; index++)
+                for (var index = 0; index < pages.Length; index++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var page = sourcePdf.GetPage(index + 1);
-                    if (options.Mode == OcrMode.Automatic && !page.GetImages().Any())
+                    var page = pages[index];
+                    if (!renderSet.Contains(index))
                     {
                         AddBlankPage(overlay, page);
                         continue;
@@ -73,8 +78,9 @@ public static class PdfOcrService
                     var image = Path.Combine(workspace, $"page-{index + 1}.png");
                     try
                     {
-                        using (var input = File.OpenRead(source))
-                            Conversion.SavePng(image, input, page: index, options: new RenderOptions(Dpi: 300));
+                        if (!renderedPages.MoveNext()) throw new InvalidDataException(AppText.OcrFailed);
+                        using (var bitmap = renderedPages.Current)
+                            PdfPageRenderer.Save(bitmap, image, false);
                         MaskNativeTextAndNonImageAreas(image, page, options.Mode);
                         var baseName = Path.Combine(workspace, $"ocr-{index + 1}");
                         var result = await ExternalProcess.RunAsync(tesseract,

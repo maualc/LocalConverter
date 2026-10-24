@@ -43,6 +43,9 @@ internal static class PdfDocxConverter
         var body = main.Document.Body!;
         var listState = new ListNumberingState(main);
         uint drawingId = 1;
+        using var renderedPages = mode == PdfDocxMode.Visual
+            ? PdfPageRenderer.Render(source, Enumerable.Range(0, pdf.NumberOfPages), 180).GetEnumerator()
+            : null;
         for (var index = 0; index < pdf.NumberOfPages; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -52,9 +55,12 @@ internal static class PdfDocxConverter
             var height = page.Height * scale;
             if (mode == PdfDocxMode.Visual)
             {
-                using var input = File.OpenRead(source);
+                if (renderedPages is null || !renderedPages.MoveNext())
+                    throw new InvalidDataException("PDF rendering stopped before the last page.");
+                using var bitmap = renderedPages.Current;
+                using var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
                 using var picture = new MemoryStream();
-                Conversion.SavePng(picture, input, page: index, options: new RenderOptions(Dpi: 180));
+                encoded.SaveTo(picture);
                 picture.Position = 0;
                 var paragraph = new Paragraph(new ParagraphProperties(new SpacingBetweenLines { Before = "0", After = "0" }),
                     new Run(CreateImage(main, picture, width, height, drawingId++)));

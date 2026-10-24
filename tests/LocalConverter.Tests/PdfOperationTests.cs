@@ -150,6 +150,26 @@ public sealed class PdfOperationTests : IDisposable
     }
 
     [Fact]
+    public void BatchedRendererKeepsRequestedOrder()
+    {
+        var source = CreatePdf("batch.pdf", "First", "Second", "Third");
+        using var pages = PdfPageRenderer.Render(source, [2, 0], 72).GetEnumerator();
+        Assert.True(pages.MoveNext());
+        using var third = pages.Current;
+        using var expectedThirdPages = PdfPageRenderer.Render(source, [2], 72).GetEnumerator();
+        Assert.True(expectedThirdPages.MoveNext());
+        using var expectedThird = expectedThirdPages.Current;
+        Assert.Equal(expectedThird.Pixels, third.Pixels);
+        Assert.True(pages.MoveNext());
+        using var first = pages.Current;
+        using var expectedFirstPages = PdfPageRenderer.Render(source, [0], 72).GetEnumerator();
+        Assert.True(expectedFirstPages.MoveNext());
+        using var expectedFirst = expectedFirstPages.Current;
+        Assert.Equal(expectedFirst.Pixels, first.Pixels);
+        Assert.False(pages.MoveNext());
+    }
+
+    [Fact]
     public async Task ImagesCreatePdfAndRotatePages()
     {
         var png = Path.Combine(_folder, "picture.png");

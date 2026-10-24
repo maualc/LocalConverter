@@ -19,7 +19,8 @@ public partial class PdfToolsWindow : Window
     private readonly HashSet<int> _selectedPages = [];
     private readonly Dictionary<int, ToggleButton> _pageButtons = [];
     private readonly List<(StackPanel Panel, TextBox First, TextBox Last)> _rangeRows = [];
-    private readonly string _previewDirectory = Path.Combine(Path.GetTempPath(), "LocalConverter", "preview-" + Guid.NewGuid().ToString("N"));
+    private readonly Dictionary<(string Path, long Modified, int Page, int Dpi), byte[]> _previewCache = [];
+    private CancellationTokenSource? _previewCancellation;
     private CancellationTokenSource? _cancellation;
     private PdfAction _action = PdfAction.Merge;
     private bool _syncingSelection;
@@ -36,8 +37,7 @@ public partial class PdfToolsWindow : Window
     public PdfToolsWindow()
     {
         InitializeComponent();
-        Directory.CreateDirectory(_previewDirectory);
-        Closed += (_, _) => { _cancellation?.Cancel(); try { Directory.Delete(_previewDirectory, true); } catch { } };
+        Closed += (_, _) => { _cancellation?.Cancel(); _previewCancellation?.Cancel(); };
         TitleText.Text = PdfUiText.PdfTools;
         HomeButton.Content = PdfUiText.Home;
         ConvertButton.Content = PdfUiText.Convert;
@@ -307,6 +307,7 @@ public partial class PdfToolsWindow : Window
 
     private void ClearPages()
     {
+        _previewCancellation?.Cancel();
         _pageGeneration++;
         _pageOrder.Clear();
         _selectedPages.Clear();
@@ -330,20 +331,49 @@ public partial class PdfToolsWindow : Window
         _renderingPages = true;
         var generation = _pageGeneration;
         var stop = Math.Min(_pageOrder.Count, _visiblePages + 12);
+        var numbers = _pageOrder.Skip(_visiblePages).Take(stop - _visiblePages).ToArray();
+        var modified = File.GetLastWriteTimeUtc(input.Path).Ticks;
+        using var previewCancellation = new CancellationTokenSource();
+        _previewCancellation = previewCancellation;
         try
         {
+        var missing = numbers.Where(number => !_previewCache.ContainsKey((input.Path, modified, number, 72))).ToArray();
+        if (missing.Length > 0)
+        {
+            var rendered = await Task.Run(() =>
+            {
+                var output = new List<(int Page, byte[] Bytes)>();
+                using var pages = PdfPageRenderer.Render(input.Path, missing.Select(page => page - 1), 72,
+                    input.Password).GetEnumerator();
+                foreach (var number in missing)
+                {
+                    previewCancellation.Token.ThrowIfCancellationRequested();
+                    if (!pages.MoveNext()) throw new InvalidDataException("PDF preview rendering stopped early.");
+                    using var renderedPage = pages.Current;
+                    using var encoded = renderedPage.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+                    output.Add((number, encoded.ToArray()));
+                }
+                return output;
+            }, previewCancellation.Token);
+            if (generation != _pageGeneration || !Equals(InputsList.SelectedItem, input)) return;
+            foreach (var item in rendered)
+            {
+                if (_previewCache.Count >= 48) _previewCache.Remove(_previewCache.Keys.First());
+                _previewCache[(input.Path, modified, item.Page, 72)] = item.Bytes;
+            }
+        }
         while (_visiblePages < stop)
         {
             var number = _pageOrder[_visiblePages];
-            var preview = Path.Combine(_previewDirectory, $"{Guid.NewGuid():N}.png");
             try
             {
-                await PdfOperationService.RenderPreviewAsync(input.Path, number, preview, input.Password);
+                previewCancellation.Token.ThrowIfCancellationRequested();
                 if (generation != _pageGeneration || !Equals(InputsList.SelectedItem, input)) return;
                 var bitmap = new BitmapImage();
+                using var previewStream = new MemoryStream(_previewCache[(input.Path, modified, number, 72)]);
                 bitmap.BeginInit();
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.UriSource = new Uri(preview);
+                bitmap.StreamSource = previewStream;
                 bitmap.DecodePixelWidth = 126;
                 bitmap.EndInit();
                 bitmap.Freeze();
@@ -360,6 +390,7 @@ public partial class PdfToolsWindow : Window
                 PagesPanel.Children.Add(button);
                 _visiblePages++;
             }
+            catch (OperationCanceledException) { return; }
             catch (Exception ex)
             {
                 StatusText.Text = ex.Message;
@@ -367,12 +398,15 @@ public partial class PdfToolsWindow : Window
             }
         }
         }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { StatusText.Text = ex.Message; }
         finally
         {
+            if (ReferenceEquals(_previewCancellation, previewCancellation)) _previewCancellation = null;
             _renderingPages = false;
             MoreButton.IsEnabled = _visiblePages < _pageOrder.Count;
             MoreButton.Visibility = MoreButton.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
-            if (generation != _pageGeneration && InputsList.SelectedItem is PdfInput { IsImage: false })
+            if (IsLoaded && generation != _pageGeneration && InputsList.SelectedItem is PdfInput { IsImage: false })
                 _ = ShowMorePagesAsync();
         }
     }
