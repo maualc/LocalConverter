@@ -61,6 +61,7 @@ public static class PdfOcrService
             var renderIndexes = Enumerable.Range(0, pages.Length)
                 .Where(index => options.Mode == OcrMode.Force || pages[index].GetImages().Any()).ToArray();
             var renderSet = renderIndexes.ToHashSet();
+            progress?.Report(0.05);
             using var renderedPages = PdfPageRenderer.Render(source, renderIndexes, 300).GetEnumerator();
             var imported = new List<PdfSharp.Pdf.PdfDocument>();
             var recognizedPages = 0;
@@ -105,8 +106,9 @@ public static class PdfOcrService
                         recognizedPages++;
                     }
                     finally { try { File.Delete(image); } catch (IOException) { } }
-                    progress?.Report((index + 1.0) / sourcePdf.NumberOfPages * 0.85);
+                    progress?.Report(0.05 + (index + 1.0) / sourcePdf.NumberOfPages * 0.8);
                 }
+                progress?.Report(0.9);
                 var staged = Path.Combine(workspace, "result.pdf");
                 if (recognizedPages == 0) File.Copy(source, staged);
                 else
