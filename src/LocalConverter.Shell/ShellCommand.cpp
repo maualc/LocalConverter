@@ -11,6 +11,7 @@
 #include <utility>
 #include <fstream>
 #include <map>
+#include <set>
 
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "shlwapi.lib")
@@ -24,46 +25,6 @@ static bool spanishUi() { return PRIMARYLANGID(GetUserDefaultUILanguage()) == LA
 static const wchar_t* commandTitle() { return spanishUi() ? L"Convertir a" : L"Convert to"; }
 static const wchar_t* commandTip() { return spanishUi() ? L"Convertir archivos con LocalConverter" : L"Convert files with LocalConverter"; }
 
-enum class Target { Jpg, Png, Webp, Bmp, Tiff, Avif, Pdf, Docx, Odt, Rtf, Txt, Mp3 };
-
-static const wchar_t* targetTitle(Target target)
-{
-    switch (target)
-    {
-    case Target::Jpg: return L"JPG";
-    case Target::Png: return L"PNG";
-    case Target::Webp: return L"WEBP";
-    case Target::Bmp: return L"BMP";
-    case Target::Tiff: return L"TIFF";
-    case Target::Avif: return L"AVIF";
-    case Target::Pdf: return L"PDF";
-    case Target::Docx: return L"DOCX";
-    case Target::Odt: return L"ODT";
-    case Target::Rtf: return L"RTF";
-    case Target::Txt: return L"TXT";
-    default: return L"MP3";
-    }
-}
-
-static const wchar_t* targetArgument(Target target)
-{
-    switch (target)
-    {
-    case Target::Jpg: return L"jpg";
-    case Target::Png: return L"png";
-    case Target::Webp: return L"webp";
-    case Target::Bmp: return L"bmp";
-    case Target::Tiff: return L"tiff";
-    case Target::Avif: return L"avif";
-    case Target::Pdf: return L"pdf";
-    case Target::Docx: return L"docx";
-    case Target::Odt: return L"odt";
-    case Target::Rtf: return L"rtf";
-    case Target::Txt: return L"txt";
-    default: return L"mp3";
-    }
-}
-
 static std::wstring modulePath()
 {
     wchar_t buffer[32768]{};
@@ -71,42 +32,86 @@ static std::wstring modulePath()
     return buffer;
 }
 
-static const std::map<std::wstring, std::string>& catalog()
+static std::filesystem::path appExecutablePath()
 {
-    static const auto routes = []
+    return std::filesystem::path(modulePath()).parent_path().parent_path() / L"LocalConverter.App.exe";
+}
+
+static std::wstring toUpperWide(const std::string& ascii)
+{
+    std::wstring result;
+    result.reserve(ascii.size());
+    for (unsigned char c : ascii)
+        result += static_cast<wchar_t>(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
+    return result;
+}
+
+static std::wstring toWide(const std::string& ascii)
+{
+    return std::wstring(ascii.begin(), ascii.end());
+}
+
+struct CatalogData
+{
+    std::map<std::wstring, std::vector<std::string>> routes;
+    std::vector<std::string> orderedTargets;
+};
+
+static const CatalogData& catalog()
+{
+    static const auto data = []
     {
-        std::map<std::wstring, std::string> result;
+        CatalogData result;
+        std::set<std::string> seenTargets;
         auto path = std::filesystem::path(modulePath()).parent_path().parent_path() / L"conversion-formats.txt";
         std::ifstream file(path);
         std::string line;
         while (std::getline(file, line))
         {
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+                line.pop_back();
             if (line.empty() || line[0] == '#') continue;
             auto first = line.find('|');
             auto second = line.find('|', first == std::string::npos ? first : first + 1);
             if (first == std::string::npos || second == std::string::npos) continue;
             auto extension = line.substr(0, first);
             if (extension.empty() || extension[0] != '.') continue;
-            result[std::wstring(extension.begin(), extension.end())] = "," + line.substr(second + 1) + ",";
+            auto targetList = line.substr(second + 1);
+            std::vector<std::string> targets;
+            size_t pos = 0;
+            while (pos < targetList.size())
+            {
+                auto comma = targetList.find(',', pos);
+                auto token = comma == std::string::npos ? targetList.substr(pos) : targetList.substr(pos, comma - pos);
+                while (!token.empty() && (token.back() == ' ' || token.back() == '\r' || token.back() == '\t')) token.pop_back();
+                if (!token.empty())
+                {
+                    targets.push_back(token);
+                    if (seenTargets.insert(token).second)
+                        result.orderedTargets.push_back(token);
+                }
+                if (comma == std::string::npos) break;
+                pos = comma + 1;
+            }
+            if (!targets.empty())
+                result.routes[toWide(extension)] = std::move(targets);
         }
         return result;
     }();
-    return routes;
+    return data;
 }
 
-static bool eligible(const std::wstring& path, Target target)
+static bool eligible(const std::wstring& path, const std::string& target)
 {
     auto ext = std::filesystem::path(path).extension().wstring();
     std::transform(ext.begin(), ext.end(), ext.begin(), towlower);
-    auto route = catalog().find(ext);
-    if (route == catalog().end()) return false;
-    auto targetName = targetArgument(target);
-    std::string targetText;
-    for (const wchar_t* character = targetName; *character; ++character) targetText += static_cast<char>(*character);
-    return route->second.find("," + targetText + ",") != std::string::npos;
+    const auto& routes = catalog().routes;
+    auto route = routes.find(ext);
+    if (route == routes.end()) return false;
+    return std::find(route->second.begin(), route->second.end(), target) != route->second.end();
 }
 
-static std::vector<std::wstring> forTarget(const std::vector<std::wstring>& paths, Target target)
+static std::vector<std::wstring> forTarget(const std::vector<std::wstring>& paths, const std::string& target)
 {
     std::vector<std::wstring> filtered;
     for (const auto& path : paths) if (eligible(path, target)) filtered.push_back(path);
@@ -117,7 +122,8 @@ static bool supported(const std::wstring& path)
 {
     auto ext = std::filesystem::path(path).extension().wstring();
     std::transform(ext.begin(), ext.end(), ext.begin(), towlower);
-    return catalog().find(ext) != catalog().end();
+    const auto& routes = catalog().routes;
+    return routes.find(ext) != routes.end();
 }
 
 static std::vector<std::wstring> selectedPaths(IShellItemArray* items)
@@ -167,7 +173,7 @@ static std::string jsonString(const std::wstring& value)
     return result;
 }
 
-static HRESULT launch(const std::vector<std::wstring>& paths, Target target)
+static HRESULT launch(const std::vector<std::wstring>& paths, const std::string& target)
 {
     if (paths.empty()) return E_INVALIDARG;
     wchar_t appData[32768]{};
@@ -197,9 +203,9 @@ static HRESULT launch(const std::vector<std::wstring>& paths, Target target)
     CloseHandle(file);
     if (!writeOk || written != json.size()) { DeleteFileW(selectionPath.c_str()); return E_FAIL; }
 
-    auto app = std::filesystem::path(modulePath()).parent_path().parent_path() / L"LocalConverter.App.exe";
+    auto app = appExecutablePath();
     if (!std::filesystem::exists(app)) { DeleteFileW(selectionPath.c_str()); return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND); }
-    std::wstring commandLine = L"\"" + app.wstring() + L"\" --convert-selection-file \"" + selectionPath.wstring() + L"\" --target " + targetArgument(target);
+    std::wstring commandLine = L"\"" + app.wstring() + L"\" --convert-selection-file \"" + selectionPath.wstring() + L"\" --target " + toWide(target);
     STARTUPINFOW startup{ sizeof(startup) };
     PROCESS_INFORMATION process{};
     BOOL started = CreateProcessW(app.c_str(), commandLine.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process);
@@ -212,10 +218,12 @@ static HRESULT launch(const std::vector<std::wstring>& paths, Target target)
 class SubCommand final : public IExplorerCommand
 {
     long refs = 1;
-    Target target;
+    std::string target;
+    unsigned char ordinal;
     std::vector<std::wstring> paths;
 public:
-    SubCommand(Target value, const std::vector<std::wstring>& selected) : target(value), paths(selected) { InterlockedIncrement(&objectCount); }
+    SubCommand(std::string value, unsigned char index, const std::vector<std::wstring>& selected)
+        : target(std::move(value)), ordinal(index), paths(selected) { InterlockedIncrement(&objectCount); }
     ~SubCommand() { InterlockedDecrement(&objectCount); }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override
     {
@@ -227,14 +235,14 @@ public:
     }
     ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&refs); }
     ULONG STDMETHODCALLTYPE Release() override { auto count = InterlockedDecrement(&refs); if (!count) delete this; return count; }
-    HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*, LPWSTR* title) override { return SHStrDupW(targetTitle(target), title); }
+    HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*, LPWSTR* title) override { return SHStrDupW(toUpperWide(target).c_str(), title); }
     HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*, LPWSTR* icon) override { if (icon) *icon = nullptr; return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE GetToolTip(IShellItemArray*, LPWSTR* tip) override { if (tip) *tip = nullptr; return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE GetCanonicalName(GUID* id) override
     {
         if (!id) return E_POINTER;
         *id = commandClsid;
-        id->Data4[7] += static_cast<unsigned char>(target) + 1;
+        id->Data4[7] = static_cast<unsigned char>(id->Data4[7] + ordinal + 1);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetState(IShellItemArray* items, BOOL, EXPCMDSTATE* state) override
@@ -254,11 +262,11 @@ public:
 class SubCommandEnumerator final : public IEnumExplorerCommand
 {
     long refs = 1;
-    std::vector<Target> targets;
+    std::vector<std::string> targets;
     std::vector<std::wstring> paths;
     size_t index = 0;
 public:
-    SubCommandEnumerator(std::vector<Target> values, const std::vector<std::wstring>& selected)
+    SubCommandEnumerator(std::vector<std::string> values, const std::vector<std::wstring>& selected)
         : targets(std::move(values)), paths(selected) { InterlockedIncrement(&objectCount); }
     ~SubCommandEnumerator() { InterlockedDecrement(&objectCount); }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override
@@ -277,7 +285,10 @@ public:
         if (fetched) *fetched = 0;
         ULONG produced = 0;
         while (produced < count && index < targets.size())
-            commands[produced++] = new SubCommand(targets[index++], paths);
+        {
+            commands[produced++] = new SubCommand(targets[index], static_cast<unsigned char>(index), paths);
+            ++index;
+        }
         if (fetched) *fetched = produced;
         return produced == count ? S_OK : S_FALSE;
     }
@@ -321,7 +332,14 @@ public:
         if (items) currentPaths = selectedPaths(items);
         return SHStrDupW(commandTitle(), title);
     }
-    HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*, LPWSTR* icon) override { if (icon) *icon = nullptr; return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*, LPWSTR* icon) override
+    {
+        if (!icon) return E_POINTER;
+        auto app = appExecutablePath();
+        if (!std::filesystem::exists(app)) { *icon = nullptr; return E_NOTIMPL; }
+        auto location = app.wstring() + L",0";
+        return SHStrDupW(location.c_str(), icon);
+    }
     HRESULT STDMETHODCALLTYPE GetToolTip(IShellItemArray*, LPWSTR* tip) override { return SHStrDupW(commandTip(), tip); }
     HRESULT STDMETHODCALLTYPE GetCanonicalName(GUID* id) override { if (!id) return E_POINTER; *id = commandClsid; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetState(IShellItemArray* items, BOOL, EXPCMDSTATE* state) override
@@ -336,9 +354,19 @@ public:
     HRESULT STDMETHODCALLTYPE EnumSubCommands(IEnumExplorerCommand** commands) override
     {
         if (!commands) return E_POINTER;
-        std::vector<Target> targets;
-        for (auto target : { Target::Jpg, Target::Png, Target::Webp, Target::Bmp, Target::Tiff, Target::Avif, Target::Pdf, Target::Docx, Target::Odt, Target::Rtf, Target::Txt, Target::Mp3 })
-            if (currentPaths.empty() || !forTarget(currentPaths, target).empty()) targets.push_back(target);
+        std::vector<std::string> targets;
+        if (currentPaths.size() == 1)
+        {
+            auto ext = std::filesystem::path(currentPaths[0]).extension().wstring();
+            std::transform(ext.begin(), ext.end(), ext.begin(), towlower);
+            auto route = catalog().routes.find(ext);
+            if (route != catalog().routes.end()) targets = route->second;
+        }
+        else
+        {
+            for (const auto& target : catalog().orderedTargets)
+                if (currentPaths.empty() || !forTarget(currentPaths, target).empty()) targets.push_back(target);
+        }
         *commands = new SubCommandEnumerator(std::move(targets), currentPaths);
         return S_OK;
     }
@@ -407,10 +435,13 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer()
     if (FAILED(result)) return result;
     result = setString(HKEY_CURRENT_USER, base + L"\\InprocServer32", L"ThreadingModel", L"Apartment");
     if (FAILED(result)) return result;
-    for (const auto& [extension, targets] : catalog())
+    auto icon = appExecutablePath().wstring() + L",0";
+    for (const auto& [extension, targets] : catalog().routes)
     {
         std::wstring key = L"Software\\Classes\\SystemFileAssociations\\" + extension + L"\\shell\\LocalConverter";
         result = setString(HKEY_CURRENT_USER, key, L"MUIVerb", commandTitle());
+        if (FAILED(result)) return result;
+        result = setString(HKEY_CURRENT_USER, key, L"Icon", icon);
         if (FAILED(result)) return result;
         result = setString(HKEY_CURRENT_USER, key, L"ExplorerCommandHandler", clsidText);
         if (FAILED(result)) return result;
@@ -423,7 +454,7 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer()
 
 extern "C" __declspec(dllexport) HRESULT __stdcall DllUnregisterServer()
 {
-    for (const auto& [extension, targets] : catalog())
+    for (const auto& [extension, targets] : catalog().routes)
     {
         std::wstring key = L"Software\\Classes\\SystemFileAssociations\\" + extension + L"\\shell\\LocalConverter";
         RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str());
