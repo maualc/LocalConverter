@@ -6,9 +6,10 @@ public static class ConversionCatalog
 {
     private sealed record Route(InputKind Kind, string[] Targets);
     private static readonly IReadOnlyDictionary<string, Route> Routes = Load();
-    public static IReadOnlyList<string> ImageTargets { get; } = ["jpg", "png", "webp", "bmp", "tiff", "avif"];
+    public static IReadOnlyList<string> ImageTargets { get; } = ["jpg", "png", "webp", "bmp", "tiff", "avif", "jxl", "ico"];
     public static IReadOnlyList<string> DocumentTargets { get; } = ["pdf", "docx", "odt", "rtf", "txt"];
-    public static IReadOnlyList<string> MediaTargets { get; } = ["mp3"];
+    public static IReadOnlyList<string> MediaTargets { get; } = ["mp3", "wav", "flac", "m4a", "ogg", "mp4", "webm", "mkv", "gif"];
+    public static IReadOnlyList<string> AllTargets { get; } = [.. ImageTargets, .. DocumentTargets, .. MediaTargets];
     public static IReadOnlyList<string> SupportedExtensions { get; } = Routes.Keys.ToArray();
     public static string FileDialogFilter => string.Join(';', SupportedExtensions.Select(extension => "*" + extension));
 

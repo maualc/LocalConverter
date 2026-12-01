@@ -1,24 +1,22 @@
-using System.Diagnostics;
 using System.Globalization;
-using ImageMagick;
 using System.Text;
-using System.Text.Json;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace LocalConverter.Core;
 
 public enum InputKind { Unsupported, Image, Document, Pdf, Media }
-public enum ImageOutput { Jpg, Png, Webp, Bmp, Tiff, Avif }
+public enum ImageOutput { Jpg, Png, Webp, Bmp, Tiff, Avif, Jxl, Ico }
 
 public static class ConversionService
 {
     public static async Task<ConversionResult> ConvertDetailedAsync(string source, string target,
         CancellationToken cancellationToken = default, IProgress<double>? progress = null,
-        PdfDocxMode pdfDocxMode = PdfDocxMode.Editable, ImageConversionOptions? imageOptions = null)
+        PdfDocxMode pdfDocxMode = PdfDocxMode.Editable, ImageConversionOptions? imageOptions = null,
+        string? outputDirectory = null)
     {
         using var warnings = new WarningScope();
-        var path = await ConvertAsync(source, target, cancellationToken, progress, pdfDocxMode, imageOptions);
+        var path = await ConvertAsync(source, target, cancellationToken, progress, pdfDocxMode, imageOptions, outputDirectory);
         return new ConversionResult(path, warnings.Warnings.ToArray());
     }
 
@@ -34,6 +32,8 @@ public static class ConversionService
             ImageOutput.Webp => extension == ".webp",
             ImageOutput.Bmp => extension == ".bmp",
             ImageOutput.Tiff => extension is ".tif" or ".tiff",
+            ImageOutput.Jxl => extension == ".jxl",
+            ImageOutput.Ico => extension == ".ico",
             _ => extension == ".avif"
         };
     }
@@ -43,32 +43,119 @@ public static class ConversionService
 
     public static async Task<string> ConvertAsync(string source, string target, CancellationToken cancellationToken = default,
         IProgress<double>? progress = null, PdfDocxMode pdfDocxMode = PdfDocxMode.Editable,
-        ImageConversionOptions? imageOptions = null)
+        ImageConversionOptions? imageOptions = null, string? outputDirectory = null)
     {
         if (!File.Exists(source)) throw new FileNotFoundException(AppText.FileNotFound, source);
         if (Classify(source) == InputKind.Image &&
             Enum.TryParse<ImageOutput>(target, true, out var selected) && IsSameImageFormat(source, selected))
             throw new InvalidOperationException(AppText.AlreadySameFormat);
         if (!ConversionCatalog.CanConvert(source, target)) throw new NotSupportedException(AppText.UnsupportedFormat);
+        if (!string.IsNullOrWhiteSpace(outputDirectory)) Directory.CreateDirectory(outputDirectory);
         progress?.Report(0);
         return Classify(source) switch
         {
-            InputKind.Image => await Task.Run(() => ConvertImage(source, Enum.Parse<ImageOutput>(target, true),
-                imageOptions ?? new ImageConversionOptions(), progress, cancellationToken), cancellationToken),
-            InputKind.Document => await ConvertDocumentAsync(source, target.ToLowerInvariant(), cancellationToken, progress),
-            InputKind.Pdf => await ConvertPdfAsync(source, target.ToLowerInvariant(), cancellationToken, progress, pdfDocxMode),
-            InputKind.Media => await ConvertMediaAsync(source, cancellationToken, progress),
+            InputKind.Image => await Task.Run(() => ImageConverter.Convert(
+                source, Enum.Parse<ImageOutput>(target, true),
+                imageOptions ?? new ImageConversionOptions(), progress, cancellationToken,
+                (src, ext) => TemporarySibling(src, ext, outputDirectory),
+                (tmp, src, ext) => MoveToAvailableName(tmp, src, ext, outputDirectory),
+                TryDelete), cancellationToken),
+            InputKind.Document => await ConvertDocumentAsync(source, target.ToLowerInvariant(), cancellationToken, progress, outputDirectory),
+            InputKind.Pdf => await ConvertPdfAsync(source, target.ToLowerInvariant(), cancellationToken, progress, pdfDocxMode, outputDirectory),
+            InputKind.Media => await MediaConverter.ConvertAsync(source, target.ToLowerInvariant(), cancellationToken, progress,
+                (src, ext) => TemporarySibling(src, ext, outputDirectory),
+                (tmp, src, ext) => MoveToAvailableName(tmp, src, ext, outputDirectory),
+                TryDelete),
             _ => throw new NotSupportedException(AppText.UnsupportedFormat)
         };
     }
 
+    /// <summary>
+    /// Converts multiple office documents targeting the same output format and LibreOffice export filter
+    /// in a single headless soffice invocation, avoiding repeated 2-4s cold-start penalties.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<string, ConversionResult>> ConvertDocumentBatchAsync(
+        IReadOnlyList<string> sources, string target, CancellationToken cancellationToken = default,
+        string? outputDirectory = null)
+    {
+        target = target.ToLowerInvariant();
+        var results = new Dictionary<string, ConversionResult>(StringComparer.OrdinalIgnoreCase);
+        if (sources.Count == 0) return results;
+        if (sources.Count == 1)
+        {
+            results[sources[0]] = await ConvertDetailedAsync(sources[0], target, cancellationToken, outputDirectory: outputDirectory);
+            return results;
+        }
+        if (!string.IsNullOrWhiteSpace(outputDirectory)) Directory.CreateDirectory(outputDirectory);
+        var exe = ResolveLibreOfficeExecutable();
+
+        // Group by filter (Writer/Impress/Calc) and chunk to keep Windows command lines short.
+        foreach (var group in sources.GroupBy(src => LibreOfficeExportFilter(src, target)))
+        {
+            var export = group.Key;
+            foreach (var chunk in group.Chunk(25))
+            {
+                var jobDir = Path.Combine(Path.GetTempPath(), "LocalConverter", Guid.NewGuid().ToString("N"));
+                var profileDir = Path.Combine(jobDir, "profile");
+                var stagingDir = Path.Combine(jobDir, "in");
+                var outputDir = Path.Combine(jobDir, "out");
+                Directory.CreateDirectory(profileDir);
+                Directory.CreateDirectory(stagingDir);
+                Directory.CreateDirectory(outputDir);
+                try
+                {
+                    var stagedMap = new List<(string Original, string Staged, string Stem)>();
+                    for (var i = 0; i < chunk.Length; i++)
+                    {
+                        var orig = chunk[i];
+                        var stem = $"doc_{i:000}";
+                        var staged = Path.Combine(stagingDir, stem + Path.GetExtension(orig));
+                        File.Copy(orig, staged);
+                        stagedMap.Add((orig, staged, stem));
+                    }
+
+                    var arguments = BuildLibreOfficeArgs(profileDir, export, outputDir, stagedMap.Select(item => item.Staged));
+                    var timeout = TimeSpan.FromMinutes(Math.Clamp(2 + chunk.Length * 0.5, 2, 15));
+                    var processResult = await ExternalProcess.RunAsync(exe, arguments, cancellationToken, timeout);
+                    var extension = "." + target;
+                    if (processResult.ExitCode == 0)
+                    {
+                        foreach (var (original, _, stem) in stagedMap)
+                        {
+                            var expected = Path.Combine(outputDir, stem + extension);
+                            if (File.Exists(expected) && new FileInfo(expected).Length > 0)
+                            {
+                                var finalPath = MoveToAvailableName(expected, original, extension, outputDirectory);
+                                results[original] = new ConversionResult(finalPath, []);
+                            }
+                        }
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+                finally
+                {
+                    try { Directory.Delete(jobDir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+
+                // Fallback individually for any file in the chunk that did not complete in the batch.
+                foreach (var orig in chunk)
+                {
+                    if (results.ContainsKey(orig)) continue;
+                    results[orig] = await ConvertDetailedAsync(orig, target, cancellationToken, outputDirectory: outputDirectory);
+                }
+            }
+        }
+        return results;
+    }
+
     private static async Task<string> ConvertPdfAsync(string source, string target, CancellationToken cancellationToken,
-        IProgress<double>? progress, PdfDocxMode pdfDocxMode)
+        IProgress<double>? progress, PdfDocxMode pdfDocxMode, string? outputDirectory)
     {
         if (target is "docx" or "odt" or "rtf")
         {
-            var temporary = TemporarySibling(source, ".docx");
-            var ocrPdf = TemporarySibling(source, ".pdf");
+            var temporary = TemporarySibling(source, ".docx", outputDirectory);
+            var ocrPdf = TemporarySibling(source, ".pdf", outputDirectory);
             string? converted = null;
             try
             {
@@ -84,9 +171,9 @@ public static class ConversionService
                 var layoutProgress = progress is null ? null : new InlineProgress(value => progress.Report(value * (target == "docx" ? 0.95 : 0.7)));
                 await PdfDocxConverter.ConvertAsync(input, temporary, mode, cancellationToken, layoutProgress);
                 converted = target == "docx" ? temporary : await ConvertDocumentAsync(temporary, target, cancellationToken,
-                    progress is null ? null : new InlineProgress(value => progress.Report(0.7 + value * 0.25)));
+                    progress is null ? null : new InlineProgress(value => progress.Report(0.7 + value * 0.25)), outputDirectory);
                 cancellationToken.ThrowIfCancellationRequested();
-                var result = MoveToAvailableName(converted, source, "." + target);
+                var result = MoveToAvailableName(converted, source, "." + target, outputDirectory);
                 progress?.Report(1);
                 return result;
             }
@@ -121,15 +208,15 @@ public static class ConversionService
             if (target == "txt")
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var output = MoveToAvailableName(textPath, source, ".txt");
+                var output = MoveToAvailableName(textPath, source, ".txt", outputDirectory);
                 progress?.Report(1);
                 return output;
             }
             var documentProgress = progress is null ? null : new InlineProgress(value => progress.Report(0.6 + value * 0.35));
-            var converted = await ConvertDocumentAsync(textPath, target, cancellationToken, documentProgress);
+            var converted = await ConvertDocumentAsync(textPath, target, cancellationToken, documentProgress, outputDirectory);
             progress?.Report(0.98);
             cancellationToken.ThrowIfCancellationRequested();
-            var finalOutput = MoveToAvailableName(converted, source, "." + target);
+            var finalOutput = MoveToAvailableName(converted, source, "." + target, outputDirectory);
             progress?.Report(1);
             return finalOutput;
         }
@@ -139,126 +226,7 @@ public static class ConversionService
         }
     }
 
-    private static async Task<string> ConvertMediaAsync(string source, CancellationToken cancellationToken, IProgress<double>? progress)
-    {
-        var ffmpeg = Environment.GetEnvironmentVariable("LOCALCONVERTER_FFMPEG");
-        if (string.IsNullOrWhiteSpace(ffmpeg))
-            ffmpeg = Path.Combine(AppContext.BaseDirectory, "engine", "ffmpeg", "bin", "ffmpeg.exe");
-        var ffprobe = Path.Combine(Path.GetDirectoryName(ffmpeg)!, "ffprobe.exe");
-        if (!File.Exists(ffmpeg)) throw new FileNotFoundException(AppText.MediaEngineMissing, ffmpeg);
-        if (!File.Exists(ffprobe)) throw new FileNotFoundException(AppText.MediaEngineMissing, ffprobe);
-
-        var probe = await RunMediaToolAsync(ffprobe,
-            ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index:format=duration", "-of", "json", source],
-            cancellationToken, timeout: TimeSpan.FromSeconds(30));
-        if (probe.ExitCode != 0) throw new InvalidOperationException(AppText.MediaFailed);
-        using var probeJson = JsonDocument.Parse(probe.StandardOutput);
-        if (!probeJson.RootElement.TryGetProperty("streams", out var streams) || streams.GetArrayLength() == 0)
-            throw new InvalidOperationException(AppText.MediaNoAudio);
-        double duration = 0;
-        if (probeJson.RootElement.TryGetProperty("format", out var format)
-            && format.TryGetProperty("duration", out var durationText))
-            double.TryParse(durationText.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out duration);
-        progress?.Report(0.05);
-
-        var temp = TemporarySibling(source, ".mp3");
-        try
-        {
-            var result = await RunMediaToolAsync(ffmpeg,
-                ["-hide_banner", "-nostdin", "-loglevel", "error", "-i", source,
-                 "-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-q:a", "2", "-progress", "pipe:1", "-nostats", "-y", temp],
-                cancellationToken,
-                line =>
-                {
-                    if (duration > 0 && line.StartsWith("out_time_us=", StringComparison.Ordinal)
-                        && long.TryParse(line.AsSpan("out_time_us=".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var microseconds))
-                        progress?.Report(Math.Clamp(0.05 + microseconds / (duration * 1_000_000) * 0.9, 0.05, 0.95));
-                }, inactivityTimeout: TimeSpan.FromMinutes(2));
-            if (result.ExitCode != 0 || !File.Exists(temp) || new FileInfo(temp).Length == 0)
-                throw new InvalidOperationException(AppText.MediaFailed);
-            progress?.Report(0.98);
-            cancellationToken.ThrowIfCancellationRequested();
-            var output = MoveToAvailableName(temp, source, ".mp3");
-            progress?.Report(1);
-            return output;
-        }
-        finally { TryDelete(temp); }
-    }
-
-    private static Task<ProcessResult> RunMediaToolAsync(string executable, string[] arguments,
-        CancellationToken cancellationToken, Action<string>? onOutputLine = null,
-        TimeSpan? timeout = null, TimeSpan? inactivityTimeout = null) =>
-        ExternalProcess.RunAsync(executable, arguments, cancellationToken, timeout, inactivityTimeout, onOutputLine);
-
-    private static string ConvertImage(string source, ImageOutput output, ImageConversionOptions options,
-        IProgress<double>? progress, CancellationToken cancellationToken)
-    {
-        options.Validate();
-        var extension = output switch
-        {
-            ImageOutput.Jpg => ".jpg", ImageOutput.Png => ".png", ImageOutput.Webp => ".webp",
-            ImageOutput.Bmp => ".bmp", ImageOutput.Tiff => ".tiff", _ => ".avif"
-        };
-
-        var format = output switch
-        {
-            ImageOutput.Jpg => MagickFormat.Jpeg, ImageOutput.Png => MagickFormat.Png, ImageOutput.Webp => MagickFormat.WebP,
-            ImageOutput.Bmp => MagickFormat.Bmp, ImageOutput.Tiff => MagickFormat.Tiff, _ => MagickFormat.Avif
-        };
-        var temp = TemporarySibling(source, extension);
-        var scratch = Path.Combine(Path.GetTempPath(), "LocalConverter", "magick", Guid.NewGuid().ToString("N"));
-        using var resources = MagickResourceScope.Enter(scratch);
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            using (var frames = new MagickImageCollection())
-            {
-                frames.Ping(source);
-                if (frames.Count != 1) throw new NotSupportedException(AppText.MultiFrameImage);
-                var pixels = checked((long)frames[0].Width * frames[0].Height);
-                if (pixels > 100_000_000) throw new NotSupportedException(AppText.ImageTooLarge);
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            using var frame = new MagickImage(source);
-            var originalDepth = frame.Depth;
-            if (originalDepth > 8 && (output is not (ImageOutput.Png or ImageOutput.Tiff) || !options.PreserveHighBitDepth))
-                WarningScope.Add("IMAGE_PRECISION_REDUCED", AppText.ImagePrecisionReduced);
-            progress?.Report(0.3);
-            frame.AutoOrient();
-            if (!options.KeepMetadata)
-            {
-                foreach (var profile in new[] { "exif", "iptc", "xmp" }) frame.RemoveProfile(profile);
-            }
-            if (output is ImageOutput.Png or ImageOutput.Tiff)
-                frame.Depth = options.PreserveHighBitDepth ? Math.Min(originalDepth, 16u) : 8u;
-            else frame.Depth = 8;
-            if (output == ImageOutput.Jpg)
-            {
-                frame.BackgroundColor = new MagickColor(options.JpegBackground);
-                frame.Alpha(AlphaAction.Remove);
-                frame.Quality = (uint)options.Quality;
-            }
-            else
-            {
-                if (output is ImageOutput.Webp or ImageOutput.Avif)
-                    frame.Quality = (uint)(output == ImageOutput.Avif && options.Lossless ? 100 : options.Quality);
-                if (output == ImageOutput.Webp && options.Lossless)
-                    frame.Settings.SetDefine(MagickFormat.WebP, "lossless", true);
-                if (output == ImageOutput.Avif && options.Lossless)
-                    frame.Settings.SetDefine("heic:chroma", "444");
-                if (output == ImageOutput.Tiff) frame.SetCompression(CompressionMethod.Zip);
-            }
-            frame.Write(temp, format);
-            progress?.Report(0.9);
-            cancellationToken.ThrowIfCancellationRequested();
-            var result = MoveToAvailableName(temp, source, extension);
-            progress?.Report(1);
-            return result;
-        }
-        finally { TryDelete(temp); }
-    }
-
-    private static async Task<string> ConvertDocumentAsync(string source, string target, CancellationToken cancellationToken, IProgress<double>? progress)
+    private static string ResolveLibreOfficeExecutable()
     {
         var engineRoot = Environment.GetEnvironmentVariable("LOCALCONVERTER_SOFFICE");
         var exe = !string.IsNullOrWhiteSpace(engineRoot)
@@ -270,7 +238,45 @@ public static class ConversionService
             if (File.Exists(fallback)) exe = fallback;
             else throw new FileNotFoundException(AppText.EngineMissing, exe);
         }
+        return exe;
+    }
 
+    private static string LibreOfficeExportFilter(string source, string target)
+    {
+        var pdfFilter = Path.GetExtension(source).ToLowerInvariant() switch
+        {
+            ".pptx" or ".odp" => "impress_pdf_Export",
+            ".xlsx" or ".ods" => "calc_pdf_Export",
+            _ => "writer_pdf_Export"
+        };
+        return target switch
+        {
+            "pdf" => "pdf:" + pdfFilter,
+            "docx" => "docx:Office Open XML Text",
+            "odt" => "odt:writer8",
+            "rtf" => "rtf:Rich Text Format",
+            "txt" => "txt:Text (encoded):UTF8",
+            _ => throw new NotSupportedException(AppText.UnsupportedFormat)
+        };
+    }
+
+    private static List<string> BuildLibreOfficeArgs(string profileDir, string export, string outputDir, IEnumerable<string> inputs)
+    {
+        var arguments = new List<string>
+        {
+            "-env:UserInstallation=" + new Uri(profileDir + Path.DirectorySeparatorChar).AbsoluteUri,
+            "--headless", "--invisible", "--nologo", "--nodefault",
+            "--nofirststartwizard", "--nolockcheck", "--norestore", "--nocrashreport",
+            "--convert-to", export, "--outdir", outputDir
+        };
+        arguments.AddRange(inputs);
+        return arguments;
+    }
+
+    private static async Task<string> ConvertDocumentAsync(string source, string target, CancellationToken cancellationToken,
+        IProgress<double>? progress, string? outputDirectory = null)
+    {
+        var exe = ResolveLibreOfficeExecutable();
         var jobDir = Path.Combine(Path.GetTempPath(), "LocalConverter", Guid.NewGuid().ToString("N"));
         var profileDir = Path.Combine(jobDir, "profile");
         var outputDir = Path.Combine(jobDir, "output");
@@ -278,23 +284,8 @@ public static class ConversionService
         Directory.CreateDirectory(outputDir);
         try
         {
-            var arguments = new List<string> { "-env:UserInstallation=" + new Uri(profileDir + Path.DirectorySeparatorChar).AbsoluteUri };
-            var pdfFilter = Path.GetExtension(source).ToLowerInvariant() switch
-            {
-                ".pptx" or ".odp" => "impress_pdf_Export",
-                ".xlsx" or ".ods" => "calc_pdf_Export",
-                _ => "writer_pdf_Export"
-            };
-            var export = target switch
-            {
-                "pdf" => "pdf:" + pdfFilter,
-                "docx" => "docx:Office Open XML Text",
-                "odt" => "odt:writer8",
-                "rtf" => "rtf:Rich Text Format",
-                "txt" => "txt:Text (encoded):UTF8",
-                _ => throw new NotSupportedException(AppText.UnsupportedFormat)
-            };
-            arguments.AddRange(["--headless", "--nologo", "--nodefault", "--norestore", "--convert-to", export, "--outdir", outputDir, source]);
+            var export = LibreOfficeExportFilter(source, target);
+            var arguments = BuildLibreOfficeArgs(profileDir, export, outputDir, [source]);
             progress?.Report(0.1);
             ProcessResult result;
             try { result = await ExternalProcess.RunAsync(exe, arguments, cancellationToken, TimeSpan.FromMinutes(2)); }
@@ -305,7 +296,7 @@ public static class ConversionService
                 throw new InvalidOperationException(AppText.DocumentFailed);
             progress?.Report(0.9);
             cancellationToken.ThrowIfCancellationRequested();
-            var output = MoveToAvailableName(expected, source, extension);
+            var output = MoveToAvailableName(expected, source, extension, outputDirectory);
             progress?.Report(1);
             return output;
         }
@@ -315,12 +306,13 @@ public static class ConversionService
         }
     }
 
-    private static string TemporarySibling(string source, string extension) =>
-        Path.Combine(Path.GetDirectoryName(source)!, $".localconverter-{Guid.NewGuid():N}{extension}");
+    private static string TemporarySibling(string source, string extension, string? outputDirectory = null) =>
+        Path.Combine(string.IsNullOrWhiteSpace(outputDirectory) ? Path.GetDirectoryName(source)! : outputDirectory,
+            $".localconverter-{Guid.NewGuid():N}{extension}");
 
-    private static string MoveToAvailableName(string temp, string source, string extension)
+    private static string MoveToAvailableName(string temp, string source, string extension, string? outputDirectory = null)
     {
-        var folder = Path.GetDirectoryName(source)!;
+        var folder = string.IsNullOrWhiteSpace(outputDirectory) ? Path.GetDirectoryName(source)! : outputDirectory;
         var stem = Path.GetFileNameWithoutExtension(source);
         for (var index = 0; index < 10000; index++)
         {
