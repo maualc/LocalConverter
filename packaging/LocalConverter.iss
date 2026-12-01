@@ -38,7 +38,7 @@ english.OpenApp=Open LocalConverter
 spanish.OpenApp=Abrir LocalConverter
 
 [Files]
-Source: "{#StagePath}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Excludes: "*.pdb,engine\libreoffice\help\*,engine\libreoffice\share\extensions\dict-*\*,engine\libreoffice\share\readme\*,x86\*"
+Source: "{#StagePath}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Excludes: "*.pdb,x86\*,x64\tesseract*,x64\leptonica*,engine\libreoffice\help\*,engine\libreoffice\readmes\*,engine\libreoffice\CREDITS.fodt,engine\libreoffice\share\extensions\*,engine\libreoffice\share\config\images_*.zip,engine\libreoffice\share\gallery\*,engine\libreoffice\share\template\*,engine\libreoffice\share\wizards\*,engine\libreoffice\share\autotext\*,engine\libreoffice\share\readme\*,engine\libreoffice\program\classes\*"
 Source: "windows11\unregister.ps1"; DestDir: "{app}\packaging"; Flags: ignoreversion
 Source: "windows11\remove-development-certificate.ps1"; DestDir: "{app}\packaging"; Flags: ignoreversion
 

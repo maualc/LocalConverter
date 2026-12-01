@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$dotnet = if (Get-Command dotnet -ErrorAction SilentlyContinue) { (Get-Command dotnet).Source } else { Join-Path $env:LOCALAPPDATA 'LocalConverterSdk\dotnet\dotnet.exe' }
+$localSdk = Join-Path $env:LOCALAPPDATA 'LocalConverterSdk\dotnet\dotnet.exe'
+$dotnet = if (Test-Path $localSdk) { $localSdk } elseif (Get-Command dotnet -ErrorAction SilentlyContinue) { (Get-Command dotnet).Source } else { $localSdk }
 if (!(Test-Path $dotnet)) { throw 'Install the .NET 10 SDK to build LocalConverter.' }
 $version = (Get-Content (Join-Path $root 'packaging\version.txt') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid package version.' }
@@ -15,7 +16,7 @@ if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -F
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:MSBUILDDISABLENODEREUSE = '1'
-& $dotnet publish (Join-Path $root 'src\LocalConverter.App\LocalConverter.App.csproj') -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -m:1 -nodeReuse:false -o $stage
+& $dotnet publish (Join-Path $root 'src\LocalConverter.App\LocalConverter.App.csproj') -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishReadyToRun=true -m:1 -nodeReuse:false -o $stage
 if ($LASTEXITCODE -ne 0) { throw 'App publish failed.' }
 & (Join-Path $PSScriptRoot 'build-shell.ps1') -Output (Join-Path $stage 'shell')
 & (Join-Path $PSScriptRoot 'prepare-engine.ps1') -Stage $stage

@@ -2,10 +2,13 @@ param([switch]$Strict)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$dotnet = if (Get-Command dotnet -ErrorAction SilentlyContinue) {
+$localSdk = Join-Path $env:LOCALAPPDATA 'LocalConverterSdk\dotnet\dotnet.exe'
+$dotnet = if (Test-Path $localSdk) {
+    $localSdk
+} elseif (Get-Command dotnet -ErrorAction SilentlyContinue) {
     (Get-Command dotnet).Source
 } else {
-    Join-Path $env:LOCALAPPDATA 'LocalConverterSdk\dotnet\dotnet.exe'
+    $localSdk
 }
 if (!(Test-Path $dotnet)) { throw 'Install the .NET 10 SDK to run the tests.' }
 $engine = Join-Path $root 'artifacts\stage\engine'
