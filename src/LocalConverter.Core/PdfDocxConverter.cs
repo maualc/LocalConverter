@@ -47,15 +47,11 @@ internal static class PdfDocxConverter
         using var graphicsPages = graphicsDocument is null ? null : PdfPageRenderer.Render(graphicsDocument.Path,
             pdf.GetPages().Where(PdfPageLayout.CanPosition).Select(page => page.Number - 1), graphicsDpi).GetEnumerator();
         using var docx = WordprocessingDocument.Create(destination, WordprocessingDocumentType.Document);
-        var main = docx.AddMainDocumentPart();
-        main.Document = new Document(new Body());
+        var main = DocxPackageParts.Initialize(docx);
         if (mode == PdfDocxMode.Editable) AddNumbering(main);
-        var body = main.Document.Body!;
+        var body = main.Document!.Body!;
         var listState = new ListNumberingState(main);
         uint drawingId = 1;
-        using var renderedPages = mode == PdfDocxMode.Visual
-            ? PdfPageRenderer.Render(source, Enumerable.Range(0, pdf.NumberOfPages), 180).GetEnumerator()
-            : null;
         var pageBreak = false;
         DocxPageGeometry Geometry(Page page)
         {
@@ -63,6 +59,70 @@ internal static class PdfDocxConverter
             return new DocxPageGeometry(page.Width * factor, page.Height * factor,
                 mode == PdfDocxMode.Visual || positioned && PdfPageLayout.CanPosition(page));
         }
+
+        // For Visual mode, overlap PDFium rendering with background PNG/JPEG encoding so multi-page exports run much faster.
+        if (mode == PdfDocxMode.Visual)
+        {
+            var encodedQueue = new System.Collections.Concurrent.BlockingCollection<(int Index, byte[] Data, bool IsJpeg)>(4);
+            Exception? renderError = null;
+            var producer = Task.Run(() =>
+            {
+                try
+                {
+                    var pageIndex = 0;
+                    foreach (var bitmap in PdfPageRenderer.Render(source, Enumerable.Range(0, pdf.NumberOfPages), 180))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        using (bitmap)
+                        {
+                            var encoded = EncodePageImage(bitmap, preferJpegForPhotos: true);
+                            encodedQueue.Add((pageIndex++, encoded.Bytes, encoded.IsJpeg), cancellationToken);
+                        }
+                    }
+                }
+                catch (Exception ex) { renderError = ex; }
+                finally { encodedQueue.CompleteAdding(); }
+            }, cancellationToken);
+
+            try
+            {
+                for (var index = 0; index < pdf.NumberOfPages; index++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!encodedQueue.TryTake(out var rendered, Timeout.Infinite, cancellationToken))
+                    {
+                        if (renderError is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(renderError).Throw();
+                        throw new InvalidDataException("PDF rendering stopped before the last page.");
+                    }
+                    var page = pdf.GetPage(index + 1);
+                    var scale = Math.Min(1, MaxPagePoints / Math.Max(page.Width, page.Height));
+                    var width = page.Width * scale;
+                    var height = page.Height * scale;
+                    var firstChild = body.ChildElements.Count;
+                    using var picture = new MemoryStream(rendered.Data, writable: false);
+                    var paragraph = DocxPagination.AnchorParagraph();
+                    var imageId = drawingId++;
+                    paragraph.Append(new Run(DocxPagination.FloatImage(
+                        CreateImage(main, picture, width, height, imageId, rendered.IsJpeg ? ImagePartType.Jpeg : ImagePartType.Png),
+                        0, 0, width, height, imageId)));
+                    body.Append(paragraph);
+
+                    DocxPagination.BeginPage(body, firstChild, pageBreak);
+                    pageBreak = DocxPagination.EndPage(body, Geometry(page),
+                        index + 1 < pdf.NumberOfPages ? Geometry(pdf.GetPage(index + 2)) : null);
+                    progress?.Report((index + 1.0) / pdf.NumberOfPages * 0.95);
+                }
+            }
+            finally
+            {
+                producer.GetAwaiter().GetResult();
+                encodedQueue.Dispose();
+            }
+            if (renderError is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(renderError).Throw();
+            main.Document.Save();
+            return;
+        }
+
         for (var index = 0; index < pdf.NumberOfPages; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -71,22 +131,7 @@ internal static class PdfDocxConverter
             var width = page.Width * scale;
             var height = page.Height * scale;
             var firstChild = body.ChildElements.Count;
-            if (mode == PdfDocxMode.Visual)
-            {
-                if (renderedPages is null || !renderedPages.MoveNext())
-                    throw new InvalidDataException("PDF rendering stopped before the last page.");
-                using var bitmap = renderedPages.Current;
-                using var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
-                using var picture = new MemoryStream();
-                encoded.SaveTo(picture);
-                picture.Position = 0;
-                var paragraph = DocxPagination.AnchorParagraph();
-                var imageId = drawingId++;
-                paragraph.Append(new Run(DocxPagination.FloatImage(CreateImage(main, picture, width, height, imageId),
-                    0, 0, width, height, imageId)));
-                body.Append(paragraph);
-            }
-            else if (positioned && PdfPageLayout.CanPosition(page))
+            if (positioned && PdfPageLayout.CanPosition(page))
             {
                 if (graphicsPages is null || !graphicsPages.MoveNext())
                     throw new InvalidDataException("The PDF graphics layer could not be rendered.");
@@ -523,10 +568,22 @@ internal static class PdfDocxConverter
         catch { return null; }
     }
 
-    internal static Drawing CreateImage(MainDocumentPart main, Stream png, double widthPoints, double heightPoints, uint id)
+    internal static (byte[] Bytes, bool IsJpeg) EncodePageImage(SkiaSharp.SKBitmap bitmap, bool preferJpegForPhotos)
     {
-        var part = main.AddImagePart(ImagePartType.Png);
-        part.FeedData(png);
+        using var pngData = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 80);
+        if (preferJpegForPhotos && pngData.Size > 250_000)
+        {
+            using var jpgData = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 88);
+            if (jpgData.Size * 2 < pngData.Size) return (jpgData.ToArray(), true);
+        }
+        return (pngData.ToArray(), false);
+    }
+
+    internal static Drawing CreateImage(MainDocumentPart main, Stream imageStream, double widthPoints, double heightPoints, uint id,
+        PartTypeInfo? imageType = null)
+    {
+        var part = main.AddImagePart(imageType ?? ImagePartType.Png);
+        part.FeedData(imageStream);
         var relation = main.GetIdOfPart(part);
         var cx = (long)Math.Max(1, Math.Round(widthPoints * 12700));
         var cy = (long)Math.Max(1, Math.Round(heightPoints * 12700));

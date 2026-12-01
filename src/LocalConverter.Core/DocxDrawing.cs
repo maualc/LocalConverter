@@ -1,6 +1,9 @@
+using System.Globalization;
+using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Drawing;
 using DocumentFormat.OpenXml.Wordprocessing;
 using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
+using V = DocumentFormat.OpenXml.Vml;
 using WPS = DocumentFormat.OpenXml.Office2010.Word.DrawingShape;
 
 namespace LocalConverter.Core;
@@ -9,6 +12,22 @@ internal static class DocxDrawing
 {
     internal const string ShapeNamespace = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
     internal static long Emu(double points) => checked((long)Math.Round(points * 12700));
+    private static string Pt(double value) => value.ToString("0.###", CultureInfo.InvariantCulture) + "pt";
+
+    internal static AlternateContent PositionedTextWithFallback(TextBoxContent content, double left, double top,
+        double width, double height, uint id)
+    {
+        var choice = new AlternateContentChoice { Requires = "wps" };
+        choice.Append(PositionedText((TextBoxContent)content.CloneNode(true), left, top, width, height, id));
+        var fallback = new AlternateContentFallback(new DocumentFormat.OpenXml.Wordprocessing.Picture(new V.Shape(new V.TextBox(content) { Inset = "0,0,0,0" })
+        {
+            Id = "lc_fb_" + id, Filled = false, Stroked = false,
+            Style = $"position:absolute;margin-left:{Pt(left)};margin-top:{Pt(Math.Max(0, top))};" +
+                $"width:{Pt(Math.Max(1, width))};height:{Pt(height)};z-index:{id};" +
+                "mso-position-horizontal-relative:page;mso-position-vertical-relative:page;mso-wrap-style:none"
+        }));
+        return new AlternateContent(choice, fallback);
+    }
 
     internal static Drawing PositionedText(TextBoxContent content, double left, double top,
         double width, double height, uint id)

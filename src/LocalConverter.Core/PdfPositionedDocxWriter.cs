@@ -23,13 +23,12 @@ internal static class PdfPositionedDocxWriter
         body.Append(anchorParagraph);
         if (page.Paths.Count > 0 || page.GetImages().Any())
         {
-            using var background = new MemoryStream();
-            using var encoded = backgroundBitmap.Encode(SKEncodedImageFormat.Png, 100);
-            encoded.SaveTo(background);
-            background.Position = 0;
+            var (bytes, isJpeg) = PdfDocxConverter.EncodePageImage(backgroundBitmap, preferJpegForPhotos: page.GetImages().Any());
+            using var background = new MemoryStream(bytes, writable: false);
             var imageId = drawingId++;
             var drawing = DocxPagination.FloatImage(PdfDocxConverter.CreateImage(main, background,
-                page.Width * scale, page.Height * scale, imageId), 0, 0,
+                page.Width * scale, page.Height * scale, imageId,
+                isJpeg ? ImagePartType.Jpeg : ImagePartType.Png), 0, 0,
                 page.Width * scale, page.Height * scale, imageId);
             anchorParagraph.Append(new Run(drawing));
         }
