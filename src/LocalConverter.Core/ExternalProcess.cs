@@ -11,7 +11,7 @@ internal static class ExternalProcess
 
     internal static async Task<ProcessResult> RunAsync(string executable, IEnumerable<string> arguments,
         CancellationToken cancellationToken, TimeSpan? timeout = null, TimeSpan? inactivityTimeout = null,
-        Action<string>? onOutputLine = null)
+        Action<string>? onOutputLine = null, IReadOnlyDictionary<string, string>? environmentVariables = null)
     {
         var info = new ProcessStartInfo(executable)
         {
@@ -21,6 +21,10 @@ internal static class ExternalProcess
             RedirectStandardError = true,
             WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(executable))!
         };
+        if (environmentVariables is not null)
+        {
+            foreach (var (key, value) in environmentVariables) info.Environment[key] = value;
+        }
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
         using var process = Process.Start(info) ?? throw new IOException("Could not start the conversion engine.");
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
