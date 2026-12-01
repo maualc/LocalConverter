@@ -74,7 +74,7 @@ public static class PdfUiText
         PdfAction.CompressLossless => T("Elige entre compresión sin pérdida y reducción de imágenes.", "Choose lossless compression or image reduction."),
         PdfAction.Ocr => T("Reconoce texto en páginas escaneadas y crea un PDF buscable sin alterar las páginas con texto.", "Recognize scanned pages and create a searchable PDF while preserving pages with text."),
         PdfAction.PdfToJpg => T("Exporta las páginas como JPG o PNG.", "Export pages as JPG or PNG."),
-        PdfAction.ImagesToPdf => T("Une imágenes JPG o PNG en un PDF.", "Combine JPG or PNG images into a PDF."),
+        PdfAction.ImagesToPdf => T("Une imágenes (JPG, PNG, WEBP, HEIC, AVIF…) en un PDF.", "Combine images (JPG, PNG, WEBP, HEIC, AVIF…) into a PDF."),
         PdfAction.Protect => T("Añade una contraseña al PDF.", "Add a password to the PDF."),
         PdfAction.Unlock => T("Elimina la contraseña de un PDF propio.", "Remove a password from your PDF."),
         _ => ""

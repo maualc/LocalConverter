@@ -37,6 +37,15 @@ public partial class App : Application
                     Environment.NewLine + Environment.NewLine + details.Trim(),
                     "LocalConverter", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+            else if (result.Converted > 0)
+            {
+                var message = result.Converted == 1
+                    ? PdfUiText.T($"Convertido a {target.ToUpperInvariant()}: {System.IO.Path.GetFileName(result.OutputPaths.FirstOrDefault() ?? "")}",
+                        $"Converted to {target.ToUpperInvariant()}: {System.IO.Path.GetFileName(result.OutputPaths.FirstOrDefault() ?? "")}")
+                    : PdfUiText.T($"Se convirtieron {result.Converted} archivos a {target.ToUpperInvariant()}.",
+                        $"Converted {result.Converted} files to {target.ToUpperInvariant()}.");
+                await WindowsNotifier.ShowNotificationAsync("LocalConverter", message);
+            }
         }
         catch (Exception)
         {

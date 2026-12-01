@@ -15,12 +15,17 @@ namespace LocalConverter.App;
 
 public partial class PdfToolsWindow : Window
 {
+    private static readonly HashSet<string> PdfImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+        { ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".avif", ".heic", ".heif", ".jxl" };
+
     private readonly ObservableCollection<PdfInput> _inputs = [];
     private readonly List<int> _pageOrder = [];
     private readonly HashSet<int> _selectedPages = [];
     private readonly Dictionary<int, ToggleButton> _pageButtons = [];
     private readonly List<(StackPanel Panel, TextBox First, TextBox Last)> _rangeRows = [];
-    private readonly Dictionary<(string Path, long Modified, int Page, int Dpi), byte[]> _previewCache = [];
+    private readonly Dictionary<(string Path, long Modified, int Page, int Dpi), (byte[] Data, LinkedListNode<(string, long, int, int)> Node)> _previewCache = [];
+    private readonly LinkedList<(string Path, long Modified, int Page, int Dpi)> _previewLru = [];
+    private string? _lastResultPath;
     private CancellationTokenSource? _previewCancellation;
     private CancellationTokenSource? _cancellation;
     private Task? _operationTask;
@@ -80,6 +85,10 @@ public partial class PdfToolsWindow : Window
         ImageFormatLabel.Text = PdfUiText.T("Formato de imagen", "Image format");
         AddRangeButton.Content = PdfUiText.T("+ Añadir intervalo", "+ Add range");
         TextLabel.Text = PdfUiText.ExtraText;
+        WatermarkOpacityLabel.Text = PdfUiText.T("Opacidad", "Opacity");
+        WatermarkAngleLabel.Text = PdfUiText.T("Inclinación", "Angle");
+        NumberFormatLabel.Text = PdfUiText.T("Formato de numeración", "Numbering format");
+        OpenResultButton.Content = PdfUiText.T("Abrir resultado", "Show result");
         PasswordLabel.Text = PdfUiText.Password;
         NewPasswordLabel.Text = PdfUiText.NewPassword;
         RunButton.Content = PdfUiText.Run;
@@ -167,7 +176,8 @@ public partial class PdfToolsWindow : Window
         RotationBox.Visibility = action == PdfAction.Rotate ? Visibility.Visible : Visibility.Collapsed;
         CropBox.Visibility = action == PdfAction.Crop ? Visibility.Visible : Visibility.Collapsed;
         OptionsLabel.Text = action == PdfAction.Rotate ? PdfUiText.T("Giro", "Rotation") : PdfUiText.T("Margen en puntos", "Margin in points");
-        TextLabel.Visibility = WatermarkBox.Visibility = action == PdfAction.Watermark ? Visibility.Visible : Visibility.Collapsed;
+        TextLabel.Visibility = WatermarkBox.Visibility = WatermarkOptionsPanel.Visibility = action == PdfAction.Watermark ? Visibility.Visible : Visibility.Collapsed;
+        NumberFormatPanel.Visibility = action == PdfAction.Number ? Visibility.Visible : Visibility.Collapsed;
         PasswordLabel.Visibility = PasswordBox.Visibility = action == PdfAction.Unlock ? Visibility.Visible : Visibility.Collapsed;
         NewPasswordLabel.Visibility = NewPasswordBox.Visibility = action == PdfAction.Protect ? Visibility.Visible : Visibility.Collapsed;
         HintText.Text = action == PdfAction.CompressImages ? PdfUiText.LossyWarning
@@ -210,7 +220,7 @@ public partial class PdfToolsWindow : Window
         var dialog = new OpenFileDialog
         {
             Multiselect = true,
-            Filter = images ? "JPG / PNG|*.jpg;*.jpeg;*.png" : "PDF|*.pdf"
+            Filter = images ? "Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.tif;*.tiff;*.avif;*.heic;*.heif;*.jxl;*.gif" : "PDF|*.pdf"
         };
         if (dialog.ShowDialog(this) == true) await AddFilesAsync(dialog.FileNames);
     }
@@ -219,12 +229,22 @@ public partial class PdfToolsWindow : Window
 
     private async Task AddFilesAsync(IEnumerable<string> paths)
     {
-        var previousCount = _inputs.Count;
+        var expanded = new List<string>();
         foreach (var path in paths)
+        {
+            if (Directory.Exists(path))
+            {
+                try { expanded.AddRange(Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)); }
+                catch { }
+            }
+            else expanded.Add(path);
+        }
+        var previousCount = _inputs.Count;
+        foreach (var path in expanded)
         {
             if (!File.Exists(path) || _inputs.Any(input => input.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
             var image = _action == PdfAction.ImagesToPdf;
-            if (image && Path.GetExtension(path).ToLowerInvariant() is not (".jpg" or ".jpeg" or ".png")) continue;
+            if (image && !PdfImageExtensions.Contains(Path.GetExtension(path))) continue;
             if (!image && !Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) continue;
             try
             {
@@ -358,7 +378,7 @@ public partial class PdfToolsWindow : Window
                     previewCancellation.Token.ThrowIfCancellationRequested();
                     if (!pages.MoveNext()) throw new InvalidDataException("PDF preview rendering stopped early.");
                     using var renderedPage = pages.Current;
-                    using var encoded = renderedPage.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+                    using var encoded = renderedPage.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 80);
                     output.Add((number, encoded.ToArray()));
                 }
                 return output;
@@ -366,8 +386,16 @@ public partial class PdfToolsWindow : Window
             if (generation != _pageGeneration || !Equals(InputsList.SelectedItem, input)) return;
             foreach (var item in rendered)
             {
-                if (_previewCache.Count >= 48) _previewCache.Remove(_previewCache.Keys.First());
-                _previewCache[(input.Path, modified, item.Page, 72)] = item.Bytes;
+                var key = (input.Path, modified, item.Page, 72);
+                if (_previewCache.TryGetValue(key, out var existing))
+                    _previewLru.Remove(existing.Node);
+                else if (_previewCache.Count >= 64 && _previewLru.Last is { } oldest)
+                {
+                    _previewCache.Remove(oldest.Value);
+                    _previewLru.RemoveLast();
+                }
+                var node = _previewLru.AddFirst(key);
+                _previewCache[key] = (item.Bytes, node);
             }
         }
         while (_visiblePages < stop)
@@ -377,8 +405,12 @@ public partial class PdfToolsWindow : Window
             {
                 previewCancellation.Token.ThrowIfCancellationRequested();
                 if (generation != _pageGeneration || !Equals(InputsList.SelectedItem, input)) return;
+                var cacheKey = (input.Path, modified, number, 72);
+                var entry = _previewCache[cacheKey];
+                _previewLru.Remove(entry.Node);
+                _previewLru.AddFirst(entry.Node);
                 var bitmap = new BitmapImage();
-                using var previewStream = new MemoryStream(_previewCache[(input.Path, modified, number, 72)]);
+                using var previewStream = new MemoryStream(entry.Data);
                 bitmap.BeginInit();
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
                 bitmap.StreamSource = previewStream;
@@ -753,14 +785,29 @@ public partial class PdfToolsWindow : Window
                 return;
             }
             var inputs = selectedInputs.Select(file => file.Path).ToArray();
+            var watermarkOpacity = WatermarkOpacitySlider.Value / 100.0;
+            var watermarkAngle = WatermarkAngleBox.SelectedItem is ComboBoxItem angleItem &&
+                double.TryParse(angleItem.Tag?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedAngle)
+                ? parsedAngle : -35;
+            var numberFormat = (NumberFormatBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "{0}";
             var job = new PdfJob(action, inputs, destination, pages, groups, password, newPassword, rotation, crop, watermark,
-                inputPasswords,
-                ocrOptions);
+                inputPasswords, ocrOptions, WatermarkOpacity: watermarkOpacity, WatermarkAngle: watermarkAngle, NumberFormat: numberFormat);
+            _lastResultPath = null;
+            OpenResultButton.Visibility = Visibility.Collapsed;
+            BusyBar.Value = 0;
             BusyBar.Visibility = Visibility.Visible;
             StatusText.Text = PdfUiText.T("Procesando…", "Processing…");
-            var operation = PdfOperationService.ExecuteDetailedAsync(job, _cancellation.Token);
+            var progress = new Progress<double>(fraction =>
+            {
+                var pct = Math.Clamp(fraction * 100, 0, 100);
+                BusyBar.Value = pct;
+                StatusText.Text = PdfUiText.T($"Procesando… {Math.Floor(pct)}%", $"Processing… {Math.Floor(pct)}%");
+            });
+            var operation = PdfOperationService.ExecuteDetailedAsync(job, _cancellation.Token, progress);
             _operationTask = operation;
             var results = await operation;
+            _lastResultPath = results.Paths.FirstOrDefault();
+            OpenResultButton.Visibility = !string.IsNullOrEmpty(_lastResultPath) ? Visibility.Visible : Visibility.Collapsed;
             StatusText.Text = PdfUiText.Success(results.Paths.Count) + Environment.NewLine +
                 string.Join(Environment.NewLine, results.Paths.Take(3));
             if (results.Warnings.Count > 0)
@@ -833,9 +880,16 @@ public partial class PdfToolsWindow : Window
         if (_cancellation is null && e.Data.GetData(DataFormats.FileDrop) is string[] paths) await AddFilesAsync(paths);
     }
 
+    private void OpenResult_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(_lastResultPath))
+            WindowsNotifier.RevealInExplorer(_lastResultPath);
+    }
+
     private void Home_Click(object sender, RoutedEventArgs e)
     {
         var next = new HomeWindow();
+        AppSettings.CopyWindowBounds(this, next);
         Application.Current.MainWindow = next;
         next.Show();
         Close();
@@ -844,6 +898,7 @@ public partial class PdfToolsWindow : Window
     private void Convert_Click(object sender, RoutedEventArgs e)
     {
         var next = new MainWindow();
+        AppSettings.CopyWindowBounds(this, next);
         Application.Current.MainWindow = next;
         next.Show();
         Close();

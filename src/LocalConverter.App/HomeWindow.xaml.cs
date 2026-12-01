@@ -17,6 +17,7 @@ public partial class HomeWindow : Window
     private void Convert_Click(object sender, RoutedEventArgs e)
     {
         var next = new MainWindow();
+        AppSettings.CopyWindowBounds(this, next);
         Application.Current.MainWindow = next;
         next.Show();
         Close();
@@ -25,6 +26,7 @@ public partial class HomeWindow : Window
     private void Pdf_Click(object sender, RoutedEventArgs e)
     {
         var next = new PdfToolsWindow();
+        AppSettings.CopyWindowBounds(this, next);
         Application.Current.MainWindow = next;
         next.Show();
         Close();
