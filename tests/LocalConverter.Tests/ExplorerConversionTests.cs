@@ -43,6 +43,24 @@ public sealed class ExplorerConversionTests : IDisposable
     }
 
     [Fact]
+    public async Task ExcelOffersOnlyPdfAndRejectsDirectWordConversion()
+    {
+        var source = Path.Combine(_folder, "sample.xlsx");
+        var selection = Path.Combine(_folder, "selection.json");
+        File.WriteAllBytes(source, []);
+        File.WriteAllText(selection, JsonSerializer.Serialize(new[] { source }));
+
+        Assert.Equal("pdf", Assert.Single(ConversionCatalog.TargetsFor(source)));
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            ConversionService.ConvertAsync(source, "docx", pdfDocxMode: PdfDocxMode.Editable));
+
+        var result = await ExplorerConversionService.ConvertAsync(selection, "docx");
+        Assert.Equal(0, result.Converted);
+        Assert.Empty(result.OutputPaths);
+        Assert.False(File.Exists(Path.ChangeExtension(source, ".docx")));
+    }
+
+    [Fact]
     public async Task ImageTargetConvertsOnlyApplicableFiles()
     {
         var imagePath = Path.Combine(_folder, "image.png");
