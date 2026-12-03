@@ -100,6 +100,10 @@ On Windows 10 and 11, the installer registers a per-user COM command for every i
 
 The shell extension only receives the selected files and starts a background conversion process. All conversion happens outside the Explorer process. The Explorer integration still needs testing on Windows 11; the development machine runs Windows 10.
 
+## License
+
+LocalConverter is released under the [MIT License](LICENSE). Bundled engines and libraries keep their own licenses, listed below and in `THIRD-PARTY-NOTICES.txt`.
+
 ## Dependencies and licenses
 
 - [NetVips](https://github.com/kleisauke/net-vips) and [libvips](https://github.com/libvips/libvips) for image processing, with [Magick.NET](https://github.com/dlemstra/Magick.NET) as a fallback.
