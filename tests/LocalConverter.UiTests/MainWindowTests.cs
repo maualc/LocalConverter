@@ -69,6 +69,51 @@ public sealed class MainWindowTests
         Assert.Equal("mp3", entry.SelectedTarget.Target);
     }
 
+    [Fact]
+    public void FilesGridAllowsColumnResizingAndSeparatesOutputFromStatus()
+    {
+        RunOnSta(() =>
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "LocalConverterUiTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            MainWindow? window = null;
+            try
+            {
+                var sample = Path.Combine(folder, "sample.jpg");
+                WriteJpeg(sample);
+
+                window = new MainWindow();
+                var entry = new FileEntry(sample);
+                window.Files.Add(entry);
+                window.Show();
+                var grid = Assert.IsType<DataGrid>(window.FindName("FilesGrid"));
+                grid.UpdateLayout();
+
+                Assert.True(grid.CanUserResizeColumns);
+                Assert.All(grid.Columns, column =>
+                {
+                    Assert.True(column.CanUserResize);
+                    Assert.True(column.MinWidth >= 60);
+                });
+
+                var row = Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromItem(entry));
+                var combo = Assert.IsType<ComboBox>(FindDescendant<ComboBox>(row));
+                var statusText = FindDescendants<TextBlock>(row)
+                    .First(tb => string.Equals(tb.Text, entry.Status, StringComparison.Ordinal));
+
+                var comboRight = combo.TranslatePoint(new Point(combo.ActualWidth, 0), row).X;
+                var statusLeft = statusText.TranslatePoint(new Point(0, 0), row).X;
+                Assert.True(statusLeft - comboRight >= 16,
+                    $"Expected horizontal spacing between Output ComboBox ({comboRight:F1}) and Status text ({statusLeft:F1}).");
+            }
+            finally
+            {
+                window?.Close();
+                Directory.Delete(folder, recursive: true);
+            }
+        });
+    }
+
     [EngineFact("LOCALCONVERTER_SOFFICE")]
     public void DocumentTargetOverridesThePdfDefault()
     {
@@ -128,6 +173,16 @@ public sealed class MainWindowTests
             if (FindDescendant<T>(child) is { } descendant) return descendant;
         }
         return null;
+    }
+
+    private static IEnumerable<T> FindDescendants<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            if (child is T match) yield return match;
+            foreach (var descendant in FindDescendants<T>(child)) yield return descendant;
+        }
     }
 
     private static void WaitForConversion(params FileEntry[] entries)

@@ -49,15 +49,29 @@
             <Setter Property="Background" Value="#E8EFF0"/>
             <Setter Property="Foreground" Value="{StaticResource Muted}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="14,10"/>
-            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
             <Setter Property="BorderBrush" Value="#D9E3E5"/>
         </Style>
         <Style TargetType="DataGridCell">
-            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="Padding" Value="12,3"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
             <Setter Property="BorderBrush" Value="#EFF3F4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="CenteredGridText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -102,11 +116,12 @@
                 <DataGrid x:Name="FilesGrid" ItemsSource="{Binding Files}" AutoGenerateColumns="False"
                           IsReadOnly="True" SelectionMode="Extended" GridLinesVisibility="None"
                           HeadersVisibility="Column" RowHeight="40" Background="Transparent" BorderThickness="0" AlternatingRowBackground="#F8FAFA"
-                          CanUserAddRows="False" AlternationCount="2" MouseDoubleClick="FilesGrid_MouseDoubleClick">
+                          CanUserAddRows="False" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto"
+                          AlternationCount="2" MouseDoubleClick="FilesGrid_MouseDoubleClick">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="{x:Static text:AppText.FileColumn}" Binding="{Binding Name}" ElementStyle="{StaticResource CenteredGridText}" Width="2*"/>
-                        <DataGridTextColumn Header="{x:Static text:AppText.TypeColumn}" Binding="{Binding TypeLabel}" ElementStyle="{StaticResource CenteredGridText}" Width="75"/>
-                        <DataGridTemplateColumn Header="{x:Static text:AppText.TargetColumn}" Width="180">
+                        <DataGridTextColumn Header="{x:Static text:AppText.FileColumn}" Binding="{Binding Name}" ElementStyle="{StaticResource CenteredGridText}" Width="2*" MinWidth="120" CanUserResize="True"/>
+                        <DataGridTextColumn Header="{x:Static text:AppText.TypeColumn}" Binding="{Binding TypeLabel}" ElementStyle="{StaticResource CenteredGridText}" Width="85" MinWidth="65" CanUserResize="True"/>
+                        <DataGridTemplateColumn Header="{x:Static text:AppText.TargetColumn}" Width="190" MinWidth="130" CanUserResize="True">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <ComboBox ItemsSource="{Binding TargetOptions}" DisplayMemberPath="Label"
@@ -118,8 +133,8 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="{x:Static text:AppText.StatusColumn}" Binding="{Binding Status}" ElementStyle="{StaticResource CenteredGridText}" Width="1.8*"/>
-                        <DataGridTemplateColumn Header="{x:Static text:AppText.ProgressColumn}" Width="180">
+                        <DataGridTextColumn Header="{x:Static text:AppText.StatusColumn}" Binding="{Binding Status}" ElementStyle="{StaticResource CenteredGridText}" Width="1.8*" MinWidth="120" CanUserResize="True"/>
+                        <DataGridTemplateColumn Header="{x:Static text:AppText.ProgressColumn}" Width="185" MinWidth="130" CanUserResize="True">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Grid Visibility="{Binding ProgressVisibility}" VerticalAlignment="Center">
