@@ -4,7 +4,7 @@
 
 LocalConverter converts files and edits PDFs offline on Windows 10 and 11 (x64). The installer includes the runtime and conversion engines. The app follows the Windows display language by default and lets you switch between the system language, English, and Spanish; the Explorer command and installer also support English and Spanish.
 
-**Version 0.11.0** · Build the Windows x64 installer with `./scripts/build-installer.ps1` or check [Releases](https://github.com/maualc/LocalConverter/releases).
+**Version 0.11.1** · Build the Windows x64 installer with `./scripts/build-installer.ps1` or check [Releases](https://github.com/maualc/LocalConverter/releases).
 
 <p align="center">
   <img src="assets/screenshots/home.png" alt="LocalConverter start screen with Convert files and PDF tools" width="760">
@@ -65,7 +65,7 @@ Choose an operation and add files. Use the previews or page ranges such as `1,3,
 
 Shift-click selects a range, and buttons select all, none, odd, or even pages. Drag thumbnails to reorder pages. LocalConverter writes new files and warns before an operation that can invalidate PDF signatures.
 
-### Known issues in 0.11.0
+### Known issues in 0.11.1
 
 - Some PDFs can fail with an invalid XML character during editable DOCX, ODT, or RTF conversion. For DOCX, retry with **Preserve visual layout**.
 - In testing, concurrent HEIF exports to AVIF, TIFF, and WEBP sometimes stalled. The same files converted when run individually.
