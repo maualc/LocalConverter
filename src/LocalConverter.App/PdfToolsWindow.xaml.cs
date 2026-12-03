@@ -42,6 +42,8 @@ public partial class PdfToolsWindow : Window
     private int _activeRangeRow;
     private bool _rangeAwaitingEnd;
     private bool _rangeValid = true;
+    private bool _updatingLanguage;
+    private string _activeCategory = "all";
 
     public PdfToolsWindow()
     {
@@ -51,6 +53,9 @@ public partial class PdfToolsWindow : Window
         TitleText.Text = PdfUiText.PdfTools;
         HomeButton.Content = PdfUiText.Home;
         ConvertButton.Content = PdfUiText.Convert;
+        _updatingLanguage = true;
+        try { AppLanguage.PopulateSelector(LanguageSelector); }
+        finally { _updatingLanguage = false; }
         ChooseToolText.Text = PdfUiText.ChooseTool;
         CatalogSubtitle.Text = PdfUiText.T("Elige qué quieres hacer. Después añade tus archivos y guarda el resultado.", "Choose what to do. Then add your files and save the result.");
         BackToToolsButton.Content = PdfUiText.T("← Herramientas", "← Tools");
@@ -198,6 +203,7 @@ public partial class PdfToolsWindow : Window
 
     private void FilterCategory(string category)
     {
+        _activeCategory = category;
         foreach (Button button in CategoryPanel.Children)
         {
             var active = (string)button.Tag == category;
@@ -859,7 +865,7 @@ public partial class PdfToolsWindow : Window
         PageUpButton.Visibility = PageDownButton.Visibility = _action == PdfAction.Reorder ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.IsEnabled = busy;
         CancelButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        HomeButton.IsEnabled = ConvertButton.IsEnabled = !busy;
+        HomeButton.IsEnabled = ConvertButton.IsEnabled = LanguageSelector.IsEnabled = !busy;
         BackToToolsButton.IsEnabled = !busy;
         EmptyDropZone.Visibility = _inputs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         InputListHost.Visibility = _inputs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -886,11 +892,38 @@ public partial class PdfToolsWindow : Window
             WindowsNotifier.RevealInExplorer(_lastResultPath);
     }
 
+    private void LanguageSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingLanguage || _cancellation is not null
+            || LanguageSelector.SelectedItem is not LanguageOption option
+            || option.Code == AppLanguage.CurrentCode)
+            return;
+        AppLanguage.SaveAndApply(option.Code);
+        var inWorkspace = WorkspaceHost.Visibility == Visibility.Visible;
+        var action = _action;
+        var category = _activeCategory;
+        var paths = _inputs.Select(i => i.Path).ToArray();
+        var next = new PdfToolsWindow();
+        AppSettings.CopyWindowBounds(this, next);
+        if (inWorkspace)
+        {
+            next.SelectAction(action);
+            if (paths.Length > 0) _ = next.AddFilesAsync(paths);
+        }
+        else
+        {
+            next.FilterCategory(category);
+        }
+        if (Application.Current is not null) Application.Current.MainWindow = next;
+        next.Show();
+        Close();
+    }
+
     private void Home_Click(object sender, RoutedEventArgs e)
     {
         var next = new HomeWindow();
         AppSettings.CopyWindowBounds(this, next);
-        Application.Current.MainWindow = next;
+        if (Application.Current is not null) Application.Current.MainWindow = next;
         next.Show();
         Close();
     }
@@ -899,7 +932,7 @@ public partial class PdfToolsWindow : Window
     {
         var next = new MainWindow();
         AppSettings.CopyWindowBounds(this, next);
-        Application.Current.MainWindow = next;
+        if (Application.Current is not null) Application.Current.MainWindow = next;
         next.Show();
         Close();
     }

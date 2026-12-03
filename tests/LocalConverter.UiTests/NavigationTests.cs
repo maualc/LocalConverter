@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.IO;
 using System.Reflection;
@@ -108,6 +109,106 @@ public sealed class NavigationTests
         {
             Environment.SetEnvironmentVariable("LOCALCONVERTER_QPDF", previousQpdf);
             File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void AppLanguageResolvesSystemDefaultAndOverrides()
+    {
+        var previousDefault = CultureInfo.DefaultThreadCurrentUICulture;
+        var previousCurrent = CultureInfo.CurrentUICulture;
+        var previousCode = AppLanguage.CurrentCode;
+        try
+        {
+            Assert.Equal("system", new AppSettings().Language);
+            Assert.Equal("system", AppLanguage.Normalize(null));
+            Assert.Equal("system", AppLanguage.Normalize("unknown"));
+            Assert.Equal("es", AppLanguage.Normalize("ES"));
+            Assert.Equal("en", AppLanguage.Normalize(" en "));
+
+            var spanishSystem = CultureInfo.GetCultureInfo("es-ES");
+            var englishSystem = CultureInfo.GetCultureInfo("en-US");
+            var frenchSystem = CultureInfo.GetCultureInfo("fr-FR");
+
+            AppLanguage.Apply(AppLanguage.SystemCode, spanishSystem);
+            Assert.Equal("es", CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+            Assert.Equal("Convertir archivos", PdfUiText.Convert);
+
+            AppLanguage.Apply(AppLanguage.EnglishCode, spanishSystem);
+            Assert.Equal("en", CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+            Assert.Equal("Convert files", PdfUiText.Convert);
+
+            AppLanguage.Apply(AppLanguage.SpanishCode, englishSystem);
+            Assert.Equal("es", CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+            Assert.Equal("Herramientas PDF", PdfUiText.PdfTools);
+
+            AppLanguage.Apply(AppLanguage.SystemCode, frenchSystem);
+            Assert.Equal("fr", CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+            Assert.Equal("Convert files", PdfUiText.Convert);
+        }
+        finally
+        {
+            AppLanguage.Apply(previousCode, previousCurrent);
+            CultureInfo.DefaultThreadCurrentUICulture = previousDefault;
+            CultureInfo.CurrentUICulture = previousCurrent;
+        }
+    }
+
+    [Fact]
+    public void HomeLanguageSelectorSwitchesBetweenSpanishEnglishAndSystem()
+    {
+        var settingsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "LocalConverter", "settings.json");
+        var hadSettings = File.Exists(settingsPath);
+        var backup = hadSettings ? File.ReadAllText(settingsPath) : null;
+        var previousDefault = CultureInfo.DefaultThreadCurrentUICulture;
+        var previousCurrent = CultureInfo.CurrentUICulture;
+        var previousCode = AppLanguage.CurrentCode;
+
+        try
+        {
+            RunSta(() =>
+            {
+                AppLanguage.Apply(AppLanguage.SystemCode);
+                var home = new HomeWindow();
+                try
+                {
+                    home.Show();
+                    home.UpdateLayout();
+                    var selector = Assert.IsType<ComboBox>(home.FindName("LanguageSelector"));
+                    var options = Assert.IsAssignableFrom<IReadOnlyList<LanguageOption>>(selector.ItemsSource);
+                    Assert.Equal(3, options.Count);
+                    Assert.Equal(AppLanguage.SystemCode, Assert.IsType<LanguageOption>(selector.SelectedItem).Code);
+
+                    selector.SelectedItem = options.Single(o => o.Code == AppLanguage.EnglishCode);
+                    home.UpdateLayout();
+                    Assert.Equal("Convert files", ((TextBlock)home.FindName("ConvertTitle")!).Text);
+                    Assert.Equal("PDF tools", ((TextBlock)home.FindName("PdfTitle")!).Text);
+                    Assert.Equal(AppLanguage.EnglishCode, AppSettings.Load().Language);
+
+                    options = Assert.IsAssignableFrom<IReadOnlyList<LanguageOption>>(selector.ItemsSource);
+                    selector.SelectedItem = options.Single(o => o.Code == AppLanguage.SpanishCode);
+                    home.UpdateLayout();
+                    Assert.Equal("Convertir archivos", ((TextBlock)home.FindName("ConvertTitle")!).Text);
+                    Assert.Equal("Herramientas PDF", ((TextBlock)home.FindName("PdfTitle")!).Text);
+                    Assert.Equal(AppLanguage.SpanishCode, AppSettings.Load().Language);
+
+                    options = Assert.IsAssignableFrom<IReadOnlyList<LanguageOption>>(selector.ItemsSource);
+                    selector.SelectedItem = options.Single(o => o.Code == AppLanguage.SystemCode);
+                    home.UpdateLayout();
+                    Assert.Equal(AppLanguage.SystemCode, AppSettings.Load().Language);
+                }
+                finally { home.Close(); }
+            });
+        }
+        finally
+        {
+            if (hadSettings && backup is not null) File.WriteAllText(settingsPath, backup);
+            else if (File.Exists(settingsPath)) File.Delete(settingsPath);
+            AppLanguage.Apply(previousCode, previousCurrent);
+            CultureInfo.DefaultThreadCurrentUICulture = previousDefault;
+            CultureInfo.CurrentUICulture = previousCurrent;
         }
     }
 

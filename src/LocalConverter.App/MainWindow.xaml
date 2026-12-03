@@ -75,6 +75,7 @@
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,0,0,23">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <ComboBox x:Name="LanguageSelector" Margin="0,0,10,0" MinWidth="148" VerticalAlignment="Center" VerticalContentAlignment="Center" SelectionChanged="LanguageSelector_SelectionChanged"/>
                 <Button x:Name="HomeNavigation" Click="HomeNavigation_Click"/>
                 <Button x:Name="PdfNavigation" Click="PdfNavigation_Click"/>
             </StackPanel>

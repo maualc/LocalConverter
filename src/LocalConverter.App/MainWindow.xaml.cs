@@ -20,16 +20,22 @@ public partial class MainWindow : Window
     private bool _busy;
     private bool _allowClose;
     private bool _backgroundValid = true;
+    private bool _updatingLanguage;
     private string? _outputDirectory;
     private CancellationTokenSource? _cancellation;
     private Task? _conversionTask;
 
-    public MainWindow()
+    public MainWindow() : this(loadStartupSelection: true) { }
+
+    internal MainWindow(bool loadStartupSelection)
     {
         InitializeComponent();
         DataContext = this;
         HomeNavigation.Content = PdfUiText.Home;
         PdfNavigation.Content = PdfUiText.PdfTools;
+        _updatingLanguage = true;
+        try { AppLanguage.PopulateSelector(LanguageSelector); }
+        finally { _updatingLanguage = false; }
         ImageFormat.ItemsSource = ConversionCatalog.ImageTargets.Select(target => target.ToUpperInvariant()).ToArray();
         DocumentFormat.ItemsSource = ConversionCatalog.DocumentTargets.Select(target => target.ToUpperInvariant()).ToArray();
         MediaFormat.ItemsSource = ConversionCatalog.MediaTargets.Select(target => target.ToUpperInvariant()).ToArray();
@@ -37,7 +43,7 @@ public partial class MainWindow : Window
         ApplySettings(AppSettings.Load());
         UpdateOutputFolderLabel();
         Files.CollectionChanged += (_, _) => UpdateSummary();
-        Loaded += (_, _) => LoadStartupSelection();
+        if (loadStartupSelection) Loaded += (_, _) => LoadStartupSelection();
         Closing += Window_Closing;
         UpdateSummary();
     }
@@ -73,12 +79,14 @@ public partial class MainWindow : Window
             ImageKeepMetadata = ImageKeepMetadata.IsChecked == true,
             ImageKeepDepth = ImageKeepDepth.IsChecked == true,
             JpegBackground = _backgroundValid ? ImageBackground.Text : "#FFFFFF",
-            OutputDirectory = _outputDirectory
+            OutputDirectory = _outputDirectory,
+            Language = AppLanguage.CurrentCode
         }.Save();
     }
 
     private void UpdateOutputFolderLabel()
     {
+        ResetOutputFolderButton.ToolTip = PdfUiText.T("Guardar junto al original", "Save beside source");
         if (string.IsNullOrWhiteSpace(_outputDirectory))
         {
             OutputFolderButton.Content = PdfUiText.T("Destino: junto al original", "Output: beside source");
@@ -177,7 +185,7 @@ public partial class MainWindow : Window
         ClearButton.IsEnabled = !_busy && Files.Count > 0;
         AddButton.IsEnabled = !_busy;
         OutputFolderButton.IsEnabled = ResetOutputFolderButton.IsEnabled = !_busy;
-        HomeNavigation.IsEnabled = PdfNavigation.IsEnabled = !_busy;
+        HomeNavigation.IsEnabled = PdfNavigation.IsEnabled = LanguageSelector.IsEnabled = !_busy;
         ImageFormat.IsEnabled = DocumentFormat.IsEnabled = MediaFormat.IsEnabled = PdfDocxModeSelector.IsEnabled = !_busy;
         ImageQuality.IsEnabled = ImageLossless.IsEnabled = ImageKeepMetadata.IsEnabled = ImageKeepDepth.IsEnabled = ImageBackground.IsEnabled = !_busy;
         CancelButton.Visibility = _busy ? Visibility.Visible : Visibility.Collapsed;
@@ -218,13 +226,35 @@ public partial class MainWindow : Window
         if (!_busy && e.Data.GetData(DataFormats.FileDrop) is string[] paths) AddPaths(paths);
     }
 
+    private void LanguageSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingLanguage || _busy || LanguageSelector.SelectedItem is not LanguageOption option
+            || option.Code == AppLanguage.CurrentCode)
+            return;
+        AppLanguage.Apply(option.Code);
+        SaveCurrentSettings();
+        var existingFiles = Files.Select(f => (f.Path, f.SelectedTarget.Target)).ToArray();
+        var next = new MainWindow(loadStartupSelection: false);
+        foreach (var (path, target) in existingFiles)
+        {
+            var entry = new FileEntry(path);
+            if (target is not null && entry.TargetOptions.FirstOrDefault(o => o.Target == target) is { } match)
+                entry.SelectedTarget = match;
+            next.Files.Add(entry);
+        }
+        AppSettings.CopyWindowBounds(this, next);
+        if (Application.Current is not null) Application.Current.MainWindow = next;
+        next.Show();
+        Close();
+    }
+
     private void HomeNavigation_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
         SaveCurrentSettings();
         var next = new HomeWindow();
         AppSettings.CopyWindowBounds(this, next);
-        Application.Current.MainWindow = next;
+        if (Application.Current is not null) Application.Current.MainWindow = next;
         next.Show();
         Close();
     }
@@ -235,7 +265,7 @@ public partial class MainWindow : Window
         SaveCurrentSettings();
         var next = new PdfToolsWindow();
         AppSettings.CopyWindowBounds(this, next);
-        Application.Current.MainWindow = next;
+        if (Application.Current is not null) Application.Current.MainWindow = next;
         next.Show();
         Close();
     }

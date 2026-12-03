@@ -5,11 +5,17 @@
         WindowStartupLocation="CenterScreen" Background="#F2F5F6" FontFamily="Segoe UI">
     <Grid Margin="42">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <StackPanel>
-            <Image Source="Assets/Logo64.png" Width="58" Height="58" HorizontalAlignment="Left"/>
-            <TextBlock Text="LocalConverter" FontSize="32" FontWeight="Bold" Foreground="#172B39" Margin="0,12,0,0"/>
-            <TextBlock x:Name="Subtitle" FontSize="16" Foreground="#546875" Margin="0,6,0,0"/>
-        </StackPanel>
+        <DockPanel>
+            <ComboBox x:Name="LanguageSelector" DockPanel.Dock="Right" VerticalAlignment="Top"
+                      VerticalContentAlignment="Center" MinWidth="148" MinHeight="34" Padding="10,4"
+                      Background="White" BorderBrush="#CAD7DA" Foreground="#172B39"
+                      SelectionChanged="LanguageSelector_SelectionChanged"/>
+            <StackPanel>
+                <Image Source="Assets/Logo64.png" Width="58" Height="58" HorizontalAlignment="Left"/>
+                <TextBlock Text="LocalConverter" FontSize="32" FontWeight="Bold" Foreground="#172B39" Margin="0,12,0,0"/>
+                <TextBlock x:Name="Subtitle" FontSize="16" Foreground="#546875" Margin="0,6,0,0"/>
+            </StackPanel>
+        </DockPanel>
         <Grid Grid.Row="1" Margin="0,32,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Button x:Name="ConvertCard" Click="Convert_Click" Background="White" BorderBrush="#CAD7DA" Padding="25" Cursor="Hand" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">

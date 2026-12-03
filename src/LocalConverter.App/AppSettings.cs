@@ -20,6 +20,7 @@ public sealed class AppSettings
     public bool ImageKeepDepth { get; set; } = true;
     public string JpegBackground { get; set; } = "#FFFFFF";
     public string? OutputDirectory { get; set; }
+    public string Language { get; set; } = AppLanguage.SystemCode;
 
     public static AppSettings Load()
     {

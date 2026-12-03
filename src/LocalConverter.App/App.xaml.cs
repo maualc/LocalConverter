@@ -8,6 +8,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        AppLanguage.ApplySaved();
         if (e.Args.Length == 4 && e.Args[0] == "--convert-selection-file" && e.Args[2] == "--target")
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

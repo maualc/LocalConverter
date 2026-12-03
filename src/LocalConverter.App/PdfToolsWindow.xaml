@@ -31,7 +31,11 @@
     <Grid Margin="26,20">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,22">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <ComboBox x:Name="LanguageSelector" Margin="0,0,8,0" MinWidth="148" Height="34" Padding="10,4"
+                          Background="White" BorderBrush="#BBC9CF" Foreground="#172B39"
+                          VerticalAlignment="Center" VerticalContentAlignment="Center"
+                          SelectionChanged="LanguageSelector_SelectionChanged"/>
                 <Button x:Name="HomeButton" Click="Home_Click"/>
                 <Button x:Name="ConvertButton" Click="Convert_Click"/>
             </StackPanel>
