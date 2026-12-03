@@ -89,64 +89,87 @@ public static class ConversionService
         if (!string.IsNullOrWhiteSpace(outputDirectory)) Directory.CreateDirectory(outputDirectory);
         var exe = ResolveLibreOfficeExecutable();
 
-        // Group by filter (Writer/Impress/Calc) and chunk to keep Windows command lines short.
-        foreach (var group in sources.GroupBy(src => LibreOfficeExportFilter(src, target)))
+        // Group by filter (Writer/Impress/Calc) and split each group across a few soffice processes. Each process
+        // converts its chunk sequentially, so running chunks side by side uses the extra cores of the machine.
+        var chunks = sources
+            .GroupBy(src => LibreOfficeExportFilter(src, target))
+            .SelectMany(group => SplitForParallelOffice(group.ToArray()).Select(chunk => (Export: group.Key, Files: chunk)))
+            .ToArray();
+        var sync = new object();
+        await Parallel.ForEachAsync(chunks, new ParallelOptions
         {
-            var export = group.Key;
-            foreach (var chunk in group.Chunk(25))
+            MaxDegreeOfParallelism = MaxParallelOfficeProcesses,
+            CancellationToken = cancellationToken
+        }, async (chunk, ct) =>
+        {
+            var (export, files) = chunk;
+            var chunkResults = new Dictionary<string, ConversionResult>(StringComparer.OrdinalIgnoreCase);
+            var jobDir = Path.Combine(Path.GetTempPath(), "LocalConverter", Guid.NewGuid().ToString("N"));
+            var stagingDir = Path.Combine(jobDir, "in");
+            var outputDir = Path.Combine(jobDir, "out");
+            Directory.CreateDirectory(stagingDir);
+            Directory.CreateDirectory(outputDir);
+            try
             {
-                var jobDir = Path.Combine(Path.GetTempPath(), "LocalConverter", Guid.NewGuid().ToString("N"));
-                var profileDir = Path.Combine(jobDir, "profile");
-                var stagingDir = Path.Combine(jobDir, "in");
-                var outputDir = Path.Combine(jobDir, "out");
-                Directory.CreateDirectory(profileDir);
-                Directory.CreateDirectory(stagingDir);
-                Directory.CreateDirectory(outputDir);
-                try
+                var stagedMap = new List<(string Original, string Staged, string Stem)>();
+                for (var i = 0; i < files.Length; i++)
                 {
-                    var stagedMap = new List<(string Original, string Staged, string Stem)>();
-                    for (var i = 0; i < chunk.Length; i++)
-                    {
-                        var orig = chunk[i];
-                        var stem = $"doc_{i:000}";
-                        var staged = Path.Combine(stagingDir, stem + Path.GetExtension(orig));
-                        File.Copy(orig, staged);
-                        stagedMap.Add((orig, staged, stem));
-                    }
+                    var orig = files[i];
+                    var stem = $"doc_{i:000}";
+                    var staged = Path.Combine(stagingDir, stem + Path.GetExtension(orig));
+                    File.Copy(orig, staged);
+                    stagedMap.Add((orig, staged, stem));
+                }
 
-                    var arguments = BuildLibreOfficeArgs(profileDir, export, outputDir, stagedMap.Select(item => item.Staged));
-                    var timeout = TimeSpan.FromMinutes(Math.Clamp(2 + chunk.Length * 0.5, 2, 15));
-                    var processResult = await ExternalProcess.RunAsync(exe, arguments, cancellationToken, timeout);
-                    var extension = "." + target;
-                    if (processResult.ExitCode == 0)
+                var extension = "." + target;
+                var timeout = TimeSpan.FromMinutes(Math.Clamp(2 + files.Length * 0.5, 2, 15));
+                var completed = await RunLibreOfficeAsync(exe, export, outputDir, stagedMap.Select(item => item.Staged).ToArray(),
+                    timeout, ct, () => stagedMap.Any(item => File.Exists(Path.Combine(outputDir, item.Stem + extension))));
+                if (completed)
+                {
+                    foreach (var (original, _, stem) in stagedMap)
                     {
-                        foreach (var (original, _, stem) in stagedMap)
+                        var expected = Path.Combine(outputDir, stem + extension);
+                        if (File.Exists(expected) && new FileInfo(expected).Length > 0)
                         {
-                            var expected = Path.Combine(outputDir, stem + extension);
-                            if (File.Exists(expected) && new FileInfo(expected).Length > 0)
-                            {
-                                var finalPath = MoveToAvailableName(expected, original, extension, outputDirectory);
-                                results[original] = new ConversionResult(finalPath, []);
-                            }
+                            var finalPath = MoveToAvailableName(expected, original, extension, outputDirectory);
+                            chunkResults[original] = new ConversionResult(finalPath, []);
                         }
                     }
                 }
-                catch (OperationCanceledException) { throw; }
-                catch { }
-                finally
-                {
-                    try { Directory.Delete(jobDir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                }
-
-                // Fallback individually for any file in the chunk that did not complete in the batch.
-                foreach (var orig in chunk)
-                {
-                    if (results.ContainsKey(orig)) continue;
-                    results[orig] = await ConvertDetailedAsync(orig, target, cancellationToken, outputDirectory: outputDirectory);
-                }
             }
-        }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+            finally
+            {
+                try { Directory.Delete(jobDir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+
+            // Fallback individually for any file in the chunk that did not complete in the batch.
+            foreach (var orig in files)
+            {
+                if (chunkResults.ContainsKey(orig)) continue;
+                chunkResults[orig] = await ConvertDetailedAsync(orig, target, ct, outputDirectory: outputDirectory);
+            }
+            lock (sync)
+            {
+                foreach (var (key, value) in chunkResults) results[key] = value;
+            }
+        });
         return results;
+    }
+
+    /// <summary>Concurrent soffice processes for batches; each one holds 150-400 MB, so stay modest.</summary>
+    private static int MaxParallelOfficeProcesses => Math.Clamp(Environment.ProcessorCount / 4, 1, 3);
+
+    internal static IEnumerable<string[]> SplitForParallelOffice(string[] files)
+    {
+        // A warm soffice converts small documents in a fraction of its start-up time, so only split when each
+        // process still gets a few documents. Chunks are capped at 25 files to keep command lines short.
+        const int minimumPerProcess = 3;
+        var processes = Math.Clamp(files.Length / minimumPerProcess, 1, MaxParallelOfficeProcesses);
+        var size = Math.Min(25, (int)Math.Ceiling(files.Length / (double)processes));
+        return files.Chunk(size);
     }
 
     private static async Task<string> ConvertPdfAsync(string source, string target, CancellationToken cancellationToken,
@@ -278,22 +301,17 @@ public static class ConversionService
     {
         var exe = ResolveLibreOfficeExecutable();
         var jobDir = Path.Combine(Path.GetTempPath(), "LocalConverter", Guid.NewGuid().ToString("N"));
-        var profileDir = Path.Combine(jobDir, "profile");
         var outputDir = Path.Combine(jobDir, "output");
-        Directory.CreateDirectory(profileDir);
         Directory.CreateDirectory(outputDir);
         try
         {
             var export = LibreOfficeExportFilter(source, target);
-            var arguments = BuildLibreOfficeArgs(profileDir, export, outputDir, [source]);
-            progress?.Report(0.1);
-            ProcessResult result;
-            try { result = await ExternalProcess.RunAsync(exe, arguments, cancellationToken, TimeSpan.FromMinutes(2)); }
-            catch (TimeoutException) { throw new TimeoutException(AppText.ConversionTimedOut); }
             var extension = "." + target;
             var expected = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(source) + extension);
-            if (result.ExitCode != 0 || !File.Exists(expected))
-                throw new InvalidOperationException(AppText.DocumentFailed);
+            progress?.Report(0.1);
+            var converted = await RunLibreOfficeAsync(exe, export, outputDir, [source], TimeSpan.FromMinutes(2),
+                cancellationToken, () => File.Exists(expected));
+            if (!converted) throw new InvalidOperationException(AppText.DocumentFailed);
             progress?.Report(0.9);
             cancellationToken.ThrowIfCancellationRequested();
             var output = MoveToAvailableName(expected, source, extension, outputDirectory);
@@ -304,6 +322,42 @@ public static class ConversionService
         {
             try { Directory.Delete(jobDir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>
+    /// Runs soffice with a pooled, already initialized profile. When a reused profile fails, the profile is discarded
+    /// and the conversion is retried once with a fresh one so a damaged profile never turns into a conversion error.
+    /// </summary>
+    private static async Task<bool> RunLibreOfficeAsync(string exe, string export, string outputDir, IReadOnlyList<string> inputs,
+        TimeSpan timeout, CancellationToken cancellationToken, Func<bool> succeeded)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var profile = attempt == 0
+                ? LibreOfficeProfilePool.Acquire(exe)
+                : LibreOfficeProfilePool.ProfileLease.Temporary();
+            ProcessResult result;
+            try
+            {
+                result = await ExternalProcess.RunAsync(exe, BuildLibreOfficeArgs(profile.Directory, export, outputDir, inputs),
+                    cancellationToken, timeout);
+            }
+            catch (TimeoutException)
+            {
+                profile.Discard();
+                throw new TimeoutException(AppText.ConversionTimedOut);
+            }
+            catch
+            {
+                profile.Discard();
+                throw;
+            }
+            if (result.ExitCode == 0 && succeeded()) return true;
+            if (!profile.IsPooled) return false;
+            profile.Discard();
+            if (!profile.Reused) return false;
+        }
+        return false;
     }
 
     private static string TemporarySibling(string source, string extension, string? outputDirectory = null) =>
