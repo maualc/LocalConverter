@@ -2,9 +2,13 @@
 
 <img src="branding/LocalConverter-logo.png" alt="LocalConverter logo" width="700">
 
-LocalConverter converts files and edits PDFs offline on Windows 10 and 11 (x64). The installer includes the runtime and conversion engines. The app, Explorer command, and installer support English and Spanish.
+LocalConverter converts files and edits PDFs offline on Windows 10 and 11 (x64). The installer includes the runtime and conversion engines. The app follows the Windows display language by default and lets you switch between the system language, English, and Spanish; the Explorer command and installer also support English and Spanish.
 
 **Version 0.11.0** · Build the Windows x64 installer with `./scripts/build-installer.ps1` or check [Releases](https://github.com/maualc/LocalConverter/releases).
+
+<p align="center">
+  <img src="assets/screenshots/home.png" alt="LocalConverter start screen with Convert files and PDF tools" width="760">
+</p>
 
 ## Supported conversions
 
@@ -21,6 +25,10 @@ The [conversion catalog](conversion-formats.txt) lists the exact targets for eac
 
 ## Convert files
 
+<p align="center">
+  <img src="assets/screenshots/convert-files.png" alt="LocalConverter batch file conversion window showing parallel progress and per-file format selection" width="820">
+</p>
+
 1. Open **Convert files** and add files or drag them into the window.
 2. Set a default format for each category or pick a format in the file's row. The individual choice takes priority.
 3. Use **Output** to select a shared destination, or save each result beside its source. Existing filenames are preserved by adding `(1)`, `(2)`, and so on to the new output.
@@ -35,11 +43,19 @@ Advanced image options cover quality, lossless encoding for supported formats, m
 - **Editable content** reconstructs reading order, text formatting, lists, and recognizable tables. Complex designs can use editable text boxes over background graphics. Borderless tables and scans may need manual adjustment. This is the mode used by File Explorer.
 - **Preserve visual layout** places each PDF page into Word as an image. Choose this mode when page appearance takes priority over editing text.
 
-PDF to ODT and RTF use the editable reconstruction. Scanned pages can be recognized locally. [PDF-to-DOCX fidelity and validation](docs/pdf-docx-layout.md).
+PDF to ODT and RTF use the editable reconstruction. Scanned pages can be recognized locally.
 
 ## PDF tools
 
+<p align="center">
+  <img src="assets/screenshots/pdf-tools.png" alt="LocalConverter PDF tools catalog with 15 offline operations" width="820">
+</p>
+
 Choose an operation and add files. Use the previews or page ranges such as `1,3,5-8` to select pages, then choose a destination.
+
+<p align="center">
+  <img src="assets/screenshots/pdf-workspace.png" alt="LocalConverter PDF workspace showing page thumbnails and selection controls" width="820">
+</p>
 
 - **Organize pages.** Merge in file order, split by page or range, extract, delete, or reorder pages.
 - **Edit pages.** Rotate, crop, number, or add a text watermark.
