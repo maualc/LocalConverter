@@ -7,6 +7,7 @@ namespace LocalConverter.Core;
 internal static class ImageConverter
 {
     private const long MaxPixels = 100_000_000;
+    private const int AvifEffort = 3;
 
     static ImageConverter()
     {
@@ -132,9 +133,11 @@ internal static class ImageConverter
                 {
                     if (current.Format != Enums.BandFormat.Uchar)
                         current = Track(DowncastTo8Bit(current));
+                    // Effort 3 encodes about 3x faster than the libvips default (4) with practically the same size.
                     current.Heifsave(temp, q: options.Lossless ? 100 : options.Quality,
                         lossless: options.Lossless,
                         compression: Enums.ForeignHeifCompression.Av1,
+                        effort: AvifEffort,
                         subsampleMode: options.Lossless ? Enums.ForeignSubsample.Off : Enums.ForeignSubsample.Auto,
                         keep: keep);
                 }
